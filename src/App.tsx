@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AdminLayout, FanLayout, HQLayout, RequireAuth, RequireMode, ScanLayout } from './components/Shell'
 import { Spinner } from './components/ui'
-import { Choose, ForgotPassword, Login, ResetPassword, Signup } from './pages/auth/AuthPages'
+import { Choose, ConfirmEmail, ForgotPassword, Login, ResetPassword, Signup } from './pages/auth/AuthPages'
 import Home from './pages/fan/Home'
 import ClubPage from './pages/fan/ClubPage'
 import Fixture from './pages/fan/Fixture'
@@ -30,6 +30,7 @@ export default function App() {
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/choose" element={<Choose />} />
+        <Route path="/auth/confirm" element={<ConfirmEmail />} />
 
         <Route element={<FanLayout />}>
           <Route path="/" element={<Home />} />

@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { MODE_HOME, MODE_LABEL, defaultLanding, useAuth } from '../../lib/auth'
@@ -209,6 +209,51 @@ export function Choose() {
           ))}
         <p className="pt-1 text-center text-xs text-slate-500">You can switch any time from the account menu.</p>
       </div>
+    </Frame>
+  )
+}
+
+/** Opened from the link in Bandwagon's confirmation and password-reset emails. */
+export function ConfirmEmail() {
+  const [params] = useSearchParams()
+  const nav = useNavigate()
+  const [error, setError] = useState<string | null>(null)
+  const ran = useRef(false)
+
+  useEffect(() => {
+    if (ran.current) return // the link works once, so never run twice (React strict mode)
+    ran.current = true
+    const token_hash = params.get('token_hash')
+    const type = params.get('type') as 'signup' | 'recovery' | 'invite' | 'magiclink' | 'email_change' | 'email' | null
+    if (!token_hash || !type) return setError('This link is not valid. Please request a new email.')
+    // Only ever send people to a page on this site.
+    let dest = '/'
+    const raw = params.get('redirect_to') ?? params.get('next')
+    if (raw) {
+      try {
+        const u = new URL(raw, window.location.origin)
+        if (u.origin === window.location.origin) dest = u.pathname + u.search
+      } catch {
+        /* ignore a malformed address */
+      }
+    }
+    if (type === 'recovery') dest = '/reset-password'
+    supabase.auth.verifyOtp({ token_hash, type }).then(({ error }) => {
+      if (error) setError('This link has expired or was already used. Please sign in, or request a new email.')
+      else nav(dest, { replace: true })
+    })
+  }, [])
+
+  return (
+    <Frame title={error ? 'Link problem' : 'Confirming…'}>
+      {error ? (
+        <div className="space-y-4">
+          <ErrorNote error={error} />
+          <Link to="/login" className="btn-primary w-full">Go to sign in</Link>
+        </div>
+      ) : (
+        <Spinner />
+      )}
     </Frame>
   )
 }
