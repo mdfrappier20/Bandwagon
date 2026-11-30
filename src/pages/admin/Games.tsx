@@ -107,9 +107,10 @@ export function GameEdit() {
   const { activeClub } = useAuth()
   const clubId = activeClub!.club_id
   const clubName = activeClub!.club.name
+  const [teams, setTeams] = useState<{ id: string; name: string }[]>([])
 
   const [tz, setTz] = useState(DEFAULT_TZ)
-  const [f, setF] = useState({ title: '', opponent: '', competition: '', is_home: true, venue: '', starts: '', description: '', status: 'draft' })
+  const [f, setF] = useState({ team_id: '', title: '', opponent: '', competition: '', is_home: true, venue: '', starts: '', description: '', status: 'draft' })
   const [products, setProducts] = useState<ProductRow[]>([])
   const [loading, setLoading] = useState(!isNew)
   const [error, setError] = useState<string | null>(null)
@@ -121,6 +122,8 @@ export function GameEdit() {
       const { data: s } = await supabase.from('club_settings').select('timezone').eq('club_id', clubId).maybeSingle()
       const zone = s?.timezone ?? DEFAULT_TZ
       setTz(zone)
+      const t = await supabase.from('club_teams').select('id, name').eq('club_id', clubId).eq('active', true).order('sort_order').order('name')
+      setTeams(t.data ?? [])
       if (isNew) return
       const [g, p] = await Promise.all([
         supabase.from('games').select('*').eq('id', id).eq('club_id', clubId).maybeSingle(),
@@ -130,6 +133,7 @@ export function GameEdit() {
         setError('Game not found')
       } else {
         setF({
+          team_id: g.data.team_id ?? '',
           title: g.data.title,
           opponent: g.data.opponent ?? '',
           competition: g.data.competition ?? '',
@@ -161,10 +165,13 @@ export function GameEdit() {
     e.preventDefault()
     setError(null)
     if (!f.starts) return setError('Choose a date and kick-off time.')
-    const title = f.title.trim() || (f.opponent ? (f.is_home ? `${clubName} vs ${f.opponent}` : `${f.opponent} vs ${clubName}`) : '')
+    if (teams.length > 0 && !f.team_id) return setError('Choose which of your teams is playing.')
+    const teamName = teams.find((t) => t.id === f.team_id)?.name ?? clubName
+    const title = f.title.trim() || (f.opponent ? (f.is_home ? `${teamName} vs ${f.opponent}` : `${f.opponent} vs ${teamName}`) : '')
     if (!title) return setError('Give the game a title or an opponent.')
     const row = {
       club_id: clubId,
+      team_id: f.team_id || null,
       title,
       opponent: f.opponent || null,
       competition: f.competition || null,
@@ -220,19 +227,31 @@ export function GameEdit() {
       <h1 className="h1">{isNew ? 'New game' : 'Edit game'}</h1>
 
       <form onSubmit={saveGame} className="card space-y-4">
-        <Field label="Opponent"><input className="input" value={f.opponent} onChange={(e) => set('opponent', e.target.value)} /></Field>
-        <Field label="Title" hint="Leave blank to use “Club vs Opponent”.">
+        <Field label="Your team">
+          {teams.length > 0 ? (
+            <select className="input" value={f.team_id} onChange={(e) => set('team_id', e.target.value)}>
+              <option value="">Choose a team…</option>
+              {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          ) : (
+            <p className="text-sm text-slate-500">You haven't added any teams yet. <Link to="/admin/settings?tab=teams" className="font-semibold text-brand">Add teams in Settings</Link> to choose one here.</p>
+          )}
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Home or away" hint="Is your team at home or away for this match?">
+            <select className="input" value={f.is_home ? 'home' : 'away'} onChange={(e) => set('is_home', e.target.value === 'home')}>
+              <option value="home">Home</option>
+              <option value="away">Away</option>
+            </select>
+          </Field>
+          <Field label="Opposing team"><input className="input" value={f.opponent} onChange={(e) => set('opponent', e.target.value)} placeholder="Type the other team's name" /></Field>
+        </div>
+        <Field label="Title" hint="Leave blank to use “Your team vs Opposing team” (flipped for away games).">
           <input className="input" value={f.title} onChange={(e) => set('title', e.target.value)} />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Date and kick-off" hint={`Time zone: ${tz}`}>
             <input className="input" type="datetime-local" required value={f.starts} onChange={(e) => set('starts', e.target.value)} />
-          </Field>
-          <Field label="Home or away">
-            <select className="input" value={f.is_home ? 'home' : 'away'} onChange={(e) => set('is_home', e.target.value === 'home')}>
-              <option value="home">Home</option>
-              <option value="away">Away</option>
-            </select>
           </Field>
           <Field label="Competition"><input className="input" value={f.competition} onChange={(e) => set('competition', e.target.value)} /></Field>
           <Field label="Venue"><input className="input" value={f.venue} onChange={(e) => set('venue', e.target.value)} /></Field>

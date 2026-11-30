@@ -4,14 +4,15 @@ import { callFn, supabase, uploadClubImage } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
 import { DEFAULT_TZ, TIME_ZONES } from '../../lib/format'
 import { BrandPreview, ColorField, ImagePicker } from '../../components/Branding'
-import { ErrorNote, Field, Spinner, useAsync } from '../../components/ui'
+import { Crest, Empty, ErrorNote, Field, Spinner, useAsync } from '../../components/ui'
 
-type Tab = 'details' | 'branding' | 'payments' | 'team'
-const TABS: [Tab, string][] = [['details', 'Club details'], ['branding', 'Branding'], ['payments', 'Payments'], ['team', 'Team']]
+type Tab = 'details' | 'branding' | 'teams' | 'payments' | 'admin'
+const TABS: [Tab, string][] = [['details', 'Club details'], ['branding', 'Branding'], ['teams', 'Teams'], ['payments', 'Payments'], ['admin', 'Admin']]
 
 export default function Settings() {
   const [params, setParams] = useSearchParams()
-  const tab = (params.get('tab') as Tab) || 'details'
+  const raw = params.get('tab')
+  const tab = ((raw === 'team' ? 'admin' : raw) as Tab) || 'details'
   return (
     <div className="page max-w-2xl space-y-4">
       <h1 className="h1">Settings</h1>
@@ -24,8 +25,9 @@ export default function Settings() {
       </div>
       {tab === 'details' && <Details />}
       {tab === 'branding' && <Branding />}
+      {tab === 'teams' && <Teams />}
       {tab === 'payments' && <Payments />}
-      {tab === 'team' && <Team />}
+      {tab === 'admin' && <AdminTab />}
     </div>
   )
 }
@@ -249,7 +251,7 @@ function Payments() {
   )
 }
 
-function Team() {
+function AdminTab() {
   const { activeClub, user } = useAuth()
   const clubId = activeClub!.club_id
   const isOwner = activeClub!.role === 'owner'
@@ -290,7 +292,7 @@ function Team() {
   return (
     <div className="space-y-4">
       <div className="card space-y-2">
-        <h2 className="h2">Club team</h2>
+        <h2 className="h2">Club admins and staff</h2>
         {team.loading ? <Spinner /> : (team.data ?? []).map((m: any) => (
           <div key={m.user_id} className="flex min-h-[48px] items-center justify-between gap-2 border-b border-slate-100 last:border-0">
             <div className="min-w-0">
@@ -316,6 +318,97 @@ function Team() {
           <ErrorNote error={error} />
           {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
           <button className="btn-primary" onClick={add} disabled={!email}>Add to club</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Teams() {
+  const { activeClub } = useAuth()
+  const clubId = activeClub!.club_id
+  const [editing, setEditing] = useState<string | 'new' | null>(null)
+  const [name, setName] = useState('')
+  const [sport, setSport] = useState('')
+  const [logo, setLogo] = useState<File | null>(null)
+  const [currentLogo, setCurrentLogo] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const teams = useAsync(async () => {
+    const { data, error } = await supabase.from('club_teams').select('*').eq('club_id', clubId).order('sort_order').order('name')
+    if (error) throw error
+    return data ?? []
+  }, [clubId])
+
+  function startNew() {
+    setEditing('new'); setName(''); setSport(''); setLogo(null); setCurrentLogo(null); setError(null)
+  }
+  function startEdit(t: any) {
+    setEditing(t.id); setName(t.name); setSport(t.sport ?? ''); setLogo(null); setCurrentLogo(t.logo_path); setError(null)
+  }
+
+  async function save() {
+    if (!name.trim()) return setError('Give the team a name.')
+    setBusy(true)
+    setError(null)
+    try {
+      const logo_path = logo ? await uploadClubImage(clubId, logo, 'team') : currentLogo
+      const row = { club_id: clubId, name: name.trim(), sport: sport.trim() || null, logo_path }
+      const res = editing === 'new'
+        ? await supabase.from('club_teams').insert(row)
+        : await supabase.from('club_teams').update(row).eq('id', editing!)
+      if (res.error) throw res.error
+      setEditing(null)
+      teams.reload()
+    } catch (e: any) {
+      setError(e.message)
+    }
+    setBusy(false)
+  }
+
+  async function remove(t: any) {
+    if (!confirm(`Delete ${t.name}? Games already set up with this team keep their title but lose the team link.`)) return
+    const { error } = await supabase.from('club_teams').delete().eq('id', t.id)
+    if (error) return setError(error.message)
+    teams.reload()
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="card space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="h2">Your teams</h2>
+          {editing === null && <button className="btn-primary min-h-[40px]" onClick={startNew}>+ Add team</button>}
+        </div>
+        <p className="text-sm text-slate-500">Add as many teams as you like. When you create a game, you pick one of these as the home or away side.</p>
+        {teams.loading ? <Spinner /> : (teams.data ?? []).length === 0 && editing === null ? (
+          <Empty title="No teams yet"><button className="font-semibold text-brand" onClick={startNew}>Add your first team</button></Empty>
+        ) : (
+          (teams.data ?? []).map((t: any) => (
+            <div key={t.id} className="flex min-h-[56px] items-center gap-3 border-b border-slate-100 last:border-0">
+              <Crest path={t.logo_path} name={t.name} size={40} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-semibold">{t.name}</p>
+                {t.sport && <p className="truncate text-xs text-slate-500">{t.sport}</p>}
+              </div>
+              <button className="btn-outline min-h-[40px] px-3" onClick={() => startEdit(t)}>Edit</button>
+              <button className="btn-outline min-h-[40px] px-3 text-red-600" onClick={() => remove(t)}>Delete</button>
+            </div>
+          ))
+        )}
+      </div>
+      {editing !== null && (
+        <div className="card space-y-3">
+          <h2 className="h2">{editing === 'new' ? 'New team' : 'Edit team'}</h2>
+          <Field label="Team name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. First Team, U18s, Women's" /></Field>
+          <Field label="Sport (optional)"><input className="input" value={sport} onChange={(e) => setSport(e.target.value)} placeholder="e.g. Soccer" /></Field>
+          <ImagePicker label="Team logo (optional)" hint="PNG with a transparent background works best. Max 2 MB." currentPath={currentLogo} file={logo} onFile={setLogo} />
+          <ErrorNote error={error} />
+          <div className="flex gap-2">
+            <button className="btn-primary" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save team'}</button>
+            <button className="btn-outline" onClick={() => setEditing(null)} disabled={busy}>Cancel</button>
+          </div>
         </div>
       )}
     </div>
