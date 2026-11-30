@@ -66,10 +66,16 @@ Deno.serve(async (req) => {
 
     if (action === 'refresh') {
       if (!account) throw new HttpError(400, 'Stripe is not connected yet.')
-      const a = await stripeV2(`/core/accounts/${account}?include=configuration.merchant`, key)
-      const enabled = a?.configuration?.merchant?.capabilities?.card_payments?.status === 'active'
+      let a = await stripeV2(`/core/accounts/${account}?include=configuration.merchant`, key)
+      if (!a?.configuration?.merchant) a = await stripeV2(`/core/accounts/${account}?include[]=configuration.merchant`, key)
+      const cap = a?.configuration?.merchant?.capabilities?.card_payments
+      const enabled = cap?.status === 'active'
       await admin.from('club_billing').update({ stripe_charges_enabled: enabled }).eq('club_id', club_id)
-      return json({ charges_enabled: enabled })
+      return json({
+        charges_enabled: enabled,
+        status: cap?.status ?? 'unknown',
+        details: (cap?.status_details ?? []).map((d: any) => d.code ?? d.resolution ?? '').filter(Boolean),
+      })
     }
 
     if (!account) {

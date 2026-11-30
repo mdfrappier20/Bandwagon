@@ -195,9 +195,12 @@ function Payments() {
     setBusy(true)
     setError(null)
     try {
-      const r = await callFn<{ url?: string; charges_enabled?: boolean }>('stripe-connect', { club_id: clubId, action, return_url: window.location.origin + '/admin/settings?tab=payments' })
+      const r = await callFn<{ url?: string; charges_enabled?: boolean; status?: string; details?: string[] }>('stripe-connect', { club_id: clubId, action, return_url: window.location.origin + '/admin/settings?tab=payments' })
       if (r.url) window.location.href = r.url
-      else reload()
+      else {
+        if (action === 'refresh' && !r.charges_enabled) setError(`Stripe says card payments are "${r.status ?? 'unknown'}"${r.details?.length ? ` (${r.details.join(', ')})` : ''}. Finish any remaining steps, then refresh again.`)
+        reload()
+      }
     } catch (e: any) {
       setError(e.message)
     }
