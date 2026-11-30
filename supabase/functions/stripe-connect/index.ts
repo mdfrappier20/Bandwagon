@@ -33,7 +33,23 @@ async function stripe(path: string, key: string, method = 'GET', body?: URLSearc
   return out
 }
 
-// Connects a club's own Stripe account (Stripe Connect Express) so ticket money goes straight to the club.
+const V2_VERSION = '2026-11-18.endive'
+async function stripeV2(path: string, key: string, method = 'GET', body?: unknown) {
+  const res = await fetch(`https://api.stripe.com/v2${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${key}`,
+      'Stripe-Version': V2_VERSION,
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  })
+  const out = await res.json()
+  if (!res.ok) throw new HttpError(502, out?.error?.message ?? 'Stripe returned an error.')
+  return out
+}
+
+// Connects a club's own Stripe account (Accounts v2, Stripe-managed risk) so ticket money goes straight to the club.
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   try {
@@ -50,21 +66,35 @@ Deno.serve(async (req) => {
 
     if (action === 'refresh') {
       if (!account) throw new HttpError(400, 'Stripe is not connected yet.')
-      const a = await stripe(`/accounts/${account}`, key)
-      await admin.from('club_billing').update({ stripe_charges_enabled: !!a.charges_enabled }).eq('club_id', club_id)
-      return json({ charges_enabled: !!a.charges_enabled })
+      const a = await stripeV2(`/core/accounts/${account}?include=configuration.merchant`, key)
+      const enabled = a?.configuration?.merchant?.capabilities?.card_payments?.status === 'active'
+      await admin.from('club_billing').update({ stripe_charges_enabled: enabled }).eq('club_id', club_id)
+      return json({ charges_enabled: enabled })
     }
 
     if (!account) {
-      const body = new URLSearchParams({ type: 'express', 'capabilities[card_payments][requested]': 'true', 'capabilities[transfers][requested]': 'true', 'metadata[club_id]': club_id })
-      if (user.email) body.set('email', user.email)
-      const created = await stripe('/accounts', key, 'POST', body)
+      const { data: club } = await admin.from('clubs').select('name').eq('id', club_id).single()
+      const created = await stripeV2('/core/accounts', key, 'POST', {
+        display_name: club?.name ?? 'Club',
+        contact_email: user.email ?? undefined,
+        dashboard: 'full',
+        identity: { country: 'us' },
+        defaults: { responsibilities: { fees_collector: 'stripe', losses_collector: 'stripe' } },
+        configuration: { merchant: { capabilities: { card_payments: { requested: true } } } },
+        metadata: { club_id },
+      })
       account = created.id
       await admin.from('club_billing').update({ stripe_account_id: account }).eq('club_id', club_id)
     }
 
     const back = new URL(return_url).toString()
-    const link = await stripe('/account_links', key, 'POST', new URLSearchParams({ account: account!, refresh_url: back, return_url: back, type: 'account_onboarding' }))
+    const link = await stripeV2('/core/account_links', key, 'POST', {
+      account,
+      use_case: {
+        type: 'account_onboarding',
+        account_onboarding: { configurations: ['merchant'], refresh_url: back, return_url: back },
+      },
+    })
     return json({ url: link.url })
   } catch (e) {
     const status = e instanceof HttpError ? e.status : 500
