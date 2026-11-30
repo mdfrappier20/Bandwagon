@@ -39,7 +39,7 @@ export async function callFn<T = any>(name: string, body: Record<string, unknown
 export async function uploadClubImage(clubId: string, file: File, kind: 'crest' | 'header'): Promise<string> {
   const ext = (file.name.split('.').pop() || 'png').toLowerCase()
   const path = `${clubId}/${kind}-${Date.now()}.${ext}`
-  const { error } = await supabase.storage.from('club-logos').upload(path, file, { upsert: true, contentType: file.type })
+  const { error } = await supabase.storage.from('club-logos').upload(path, file, { upsert: false, contentType: file.type })
   if (error) throw error
   return path
 }
