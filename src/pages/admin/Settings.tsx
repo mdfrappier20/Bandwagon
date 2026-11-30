@@ -1,0 +1,320 @@
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { callFn, supabase, uploadClubImage } from '../../lib/supabase'
+import { useAuth } from '../../lib/auth'
+import { DEFAULT_TZ, TIME_ZONES } from '../../lib/format'
+import { BrandPreview, ColorField, ImagePicker } from '../../components/Branding'
+import { ErrorNote, Field, Spinner, useAsync } from '../../components/ui'
+
+type Tab = 'details' | 'branding' | 'payments' | 'team'
+const TABS: [Tab, string][] = [['details', 'Club details'], ['branding', 'Branding'], ['payments', 'Payments'], ['team', 'Team']]
+
+export default function Settings() {
+  const [params, setParams] = useSearchParams()
+  const tab = (params.get('tab') as Tab) || 'details'
+  return (
+    <div className="page max-w-2xl space-y-4">
+      <h1 className="h1">Settings</h1>
+      <div className="flex gap-1 overflow-x-auto" role="tablist">
+        {TABS.map(([k, label]) => (
+          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setParams({ tab: k })} className={`${tab === k ? 'btn-primary' : 'btn-outline'} whitespace-nowrap`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === 'details' && <Details />}
+      {tab === 'branding' && <Branding />}
+      {tab === 'payments' && <Payments />}
+      {tab === 'team' && <Team />}
+    </div>
+  )
+}
+
+function useClubRows() {
+  const { activeClub } = useAuth()
+  const clubId = activeClub!.club_id
+  const q = useAsync(async () => {
+    const [c, s, b] = await Promise.all([
+      supabase.from('clubs').select('*').eq('id', clubId).single(),
+      supabase.from('club_settings').select('*').eq('club_id', clubId).single(),
+      supabase.from('club_billing').select('*').eq('club_id', clubId).single(),
+    ])
+    if (c.error) throw c.error
+    return { club: c.data, settings: s.data, billing: b.data }
+  }, [clubId])
+  return { clubId, ...q }
+}
+
+function Details() {
+  const { clubId, data, loading, error: loadError } = useClubRows()
+  const { refresh } = useAuth()
+  const [f, setF] = useState<any>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (data) setF({ name: data.club.name, sport: data.club.sport ?? '', ...Object.fromEntries(['timezone', 'description', 'contact_email', 'contact_phone', 'address', 'website_url', 'refund_policy'].map((k) => [k, data.settings?.[k] ?? (k === 'timezone' ? DEFAULT_TZ : '')])) })
+  }, [data])
+
+  if (loading || !f) return loadError ? <ErrorNote error={loadError} /> : <Spinner />
+  const set = (k: string, v: string) => setF((s: any) => ({ ...s, [k]: v }))
+
+  async function save() {
+    setError(null)
+    const a = await supabase.from('clubs').update({ name: f.name, sport: f.sport || null }).eq('id', clubId)
+    const b = await supabase
+      .from('club_settings')
+      .update({
+        timezone: f.timezone,
+        description: f.description || null,
+        contact_email: f.contact_email || null,
+        contact_phone: f.contact_phone || null,
+        address: f.address || null,
+        website_url: f.website_url || null,
+        refund_policy: f.refund_policy || null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('club_id', clubId)
+    if (a.error || b.error) return setError((a.error || b.error)!.message)
+    await refresh()
+    setMsg('Saved')
+    setTimeout(() => setMsg(null), 2500)
+  }
+
+  const zones = TIME_ZONES.includes(f.timezone) ? TIME_ZONES : [f.timezone, ...TIME_ZONES]
+  return (
+    <div className="card space-y-4">
+      <Field label="Club name"><input className="input" value={f.name} onChange={(e) => set('name', e.target.value)} /></Field>
+      <Field label="Sport"><input className="input" value={f.sport} onChange={(e) => set('sport', e.target.value)} /></Field>
+      <Field label="About"><textarea className="input min-h-[96px] py-2" value={f.description} onChange={(e) => set('description', e.target.value)} /></Field>
+      <Field label="Address"><input className="input" value={f.address} onChange={(e) => set('address', e.target.value)} /></Field>
+      <Field label="Time zone">
+        <select className="input" value={f.timezone} onChange={(e) => set('timezone', e.target.value)}>{zones.map((z) => <option key={z}>{z}</option>)}</select>
+      </Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Support email (replies go here)"><input className="input" type="email" value={f.contact_email} onChange={(e) => set('contact_email', e.target.value)} /></Field>
+        <Field label="Phone"><input className="input" type="tel" value={f.contact_phone} onChange={(e) => set('contact_phone', e.target.value)} /></Field>
+      </div>
+      <Field label="Website"><input className="input" type="url" value={f.website_url} onChange={(e) => set('website_url', e.target.value)} /></Field>
+      <Field label="Refund policy"><textarea className="input min-h-[80px] py-2" value={f.refund_policy} onChange={(e) => set('refund_policy', e.target.value)} /></Field>
+      <ErrorNote error={error} />
+      {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
+      <button className="btn-primary" onClick={save}>Save changes</button>
+    </div>
+  )
+}
+
+function Branding() {
+  const { clubId, data, loading } = useClubRows()
+  const { refresh } = useAuth()
+  const [primary, setPrimary] = useState('#0C336A')
+  const [secondary, setSecondary] = useState('#F59E0B')
+  const [crest, setCrest] = useState<File | null>(null)
+  const [header, setHeader] = useState<File | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (data) {
+      setPrimary(data.club.primary_color)
+      setSecondary(data.club.secondary_color)
+    }
+  }, [data])
+  if (loading || !data) return <Spinner />
+
+  async function save() {
+    setError(null)
+    try {
+      const hex = /^#[0-9A-Fa-f]{6}$/
+      if (!hex.test(primary) || !hex.test(secondary)) throw new Error('Colours must look like #0C336A.')
+      const patch: Record<string, string> = { primary_color: primary, secondary_color: secondary }
+      if (crest) patch.logo_path = await uploadClubImage(clubId, crest, 'crest')
+      if (header) patch.header_image_path = await uploadClubImage(clubId, header, 'header')
+      const { error } = await supabase.from('clubs').update(patch).eq('id', clubId)
+      if (error) throw error
+      await refresh()
+      setCrest(null)
+      setHeader(null)
+      setMsg('Saved. Your new branding is live.')
+    } catch (e: any) {
+      setError(e.message)
+    }
+  }
+
+  return (
+    <div className="card space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <ColorField label="Primary colour" value={primary} onChange={setPrimary} />
+        <ColorField label="Secondary colour" value={secondary} onChange={setSecondary} />
+      </div>
+      <BrandPreview primary={primary} secondary={secondary} name={data.club.name} />
+      <ImagePicker label="Club logo / crest" currentPath={data.club.logo_path} file={crest} onFile={setCrest} hint="PNG with a transparent background works best." />
+      <ImagePicker label="Header image" currentPath={data.club.header_image_path} file={header} onFile={setHeader} hint="Wide JPG, about 960 × 240." />
+      <ErrorNote error={error} />
+      {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
+      <button className="btn-primary" onClick={save}>Save branding</button>
+    </div>
+  )
+}
+
+function Payments() {
+  const { clubId, data, loading, reload } = useClubRows()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [mode, setMode] = useState<'absorb' | 'pass_on'>('absorb')
+
+  useEffect(() => {
+    if (data?.billing) setMode(data.billing.fee_mode)
+  }, [data])
+  // After returning from Stripe's onboarding, pick up the new status automatically.
+  useEffect(() => {
+    const acct = data?.billing?.stripe_account_id
+    if (acct && !data?.billing?.stripe_charges_enabled) {
+      callFn('stripe-connect', { club_id: clubId, action: 'refresh', return_url: window.location.href })
+        .then(() => reload())
+        .catch(() => {
+          /* Stripe not configured yet, or still onboarding: leave the manual button */
+        })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data?.billing?.stripe_account_id])
+
+  if (loading || !data?.billing) return <Spinner />
+  const b = data.billing
+
+  async function saveMode(m: 'absorb' | 'pass_on') {
+    setMode(m)
+    const { error } = await supabase.from('club_billing').update({ fee_mode: m }).eq('club_id', clubId)
+    if (error) return setError(error.message)
+    setMsg('Fee setting saved. It applies to new orders.')
+    reload()
+  }
+
+  async function connect(action: 'onboard' | 'refresh') {
+    setBusy(true)
+    setError(null)
+    try {
+      const r = await callFn<{ url?: string; charges_enabled?: boolean }>('stripe-connect', { club_id: clubId, action, return_url: window.location.origin + '/admin/settings?tab=payments' })
+      if (r.url) window.location.href = r.url
+      else reload()
+    } catch (e: any) {
+      setError(e.message)
+    }
+    setBusy(false)
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="card space-y-3">
+        <h2 className="h2">Stripe</h2>
+        {b.stripe_charges_enabled ? (
+          <p className="font-semibold text-green-700">✓ Connected. You can take card payments.</p>
+        ) : b.stripe_account_id ? (
+          <p className="text-slate-600">Stripe setup isn't finished yet. Continue to add the remaining details.</p>
+        ) : (
+          <p className="text-slate-600">Connect a Stripe account so ticket money goes straight to your club.</p>
+        )}
+        <ErrorNote error={error} />
+        <div className="flex flex-wrap gap-2">
+          {!b.stripe_charges_enabled && <button className="btn-primary" disabled={busy} onClick={() => connect('onboard')}>{b.stripe_account_id ? 'Continue Stripe setup' : 'Connect Stripe'}</button>}
+          {b.stripe_account_id && <button className="btn-outline" disabled={busy} onClick={() => connect('refresh')}>Refresh status</button>}
+        </div>
+      </div>
+
+      <div className="card space-y-3">
+        <h2 className="h2">Bandwagon fee</h2>
+        <p className="text-sm text-slate-600">
+          {b.fee_waived ? 'Bandwagon has waived its fee for your club.' : `Bandwagon charges ${(b.platform_fee_bps / 100).toFixed(b.platform_fee_bps % 100 ? 1 : 0)}% on ticket sales.`} Card processing fees from Stripe are separate.
+        </p>
+        {!b.fee_waived && (
+          <>
+            {([
+              ['absorb', 'Absorb the fee', 'Fans pay the ticket price. The fee comes out of your payout.'],
+              ['pass_on', 'Pass it on to fans', 'Fans see a booking fee at checkout. You receive the full ticket price.'],
+            ] as const).map(([v, title, ex]) => (
+              <label key={v} className={`flex cursor-pointer gap-3 rounded-xl border p-3 ${mode === v ? 'border-brand bg-brand/5' : 'border-slate-200'}`}>
+                <input type="radio" name="mode" className="mt-1 h-5 w-5" checked={mode === v} onChange={() => saveMode(v)} />
+                <span><span className="block font-semibold">{title}</span><span className="block text-sm text-slate-500">{ex}</span></span>
+              </label>
+            ))}
+          </>
+        )}
+        {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
+      </div>
+    </div>
+  )
+}
+
+function Team() {
+  const { activeClub, user } = useAuth()
+  const clubId = activeClub!.club_id
+  const isOwner = activeClub!.role === 'owner'
+  const [email, setEmail] = useState('')
+  const [role, setRole] = useState<'admin' | 'scanner'>('scanner')
+  const [error, setError] = useState<string | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+
+  const team = useAsync(async () => {
+    const { data: members, error } = await supabase.from('club_members').select('user_id, role, created_at').eq('club_id', clubId)
+    if (error) throw error
+    // Members can read their own profile; owners see names through the team function.
+    const r = await callFn<{ members: { user_id: string; email: string; full_name: string }[] }>('manage-team', { club_id: clubId, action: 'list' })
+    const byId = new Map(r.members.map((m) => [m.user_id, m]))
+    return (members ?? []).map((m: any) => ({ ...m, profile: byId.get(m.user_id) }))
+  }, [clubId])
+
+  async function add() {
+    setError(null)
+    setMsg(null)
+    try {
+      await callFn('manage-team', { club_id: clubId, action: 'add', email, role })
+      setMsg(`${email} added.`)
+      setEmail('')
+      team.reload()
+    } catch (e: any) {
+      setError(e.message)
+    }
+  }
+
+  async function remove(userId: string) {
+    if (!confirm('Remove this person from your club?')) return
+    const { error } = await supabase.from('club_members').delete().eq('club_id', clubId).eq('user_id', userId)
+    if (error) return setError(error.message)
+    team.reload()
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="card space-y-2">
+        <h2 className="h2">Club team</h2>
+        {team.loading ? <Spinner /> : (team.data ?? []).map((m: any) => (
+          <div key={m.user_id} className="flex min-h-[48px] items-center justify-between gap-2 border-b border-slate-100 last:border-0">
+            <div className="min-w-0">
+              <p className="truncate font-semibold">{m.profile?.full_name || m.profile?.email || m.user_id.slice(0, 8)}</p>
+              <p className="truncate text-xs text-slate-500">{m.profile?.email}</p>
+            </div>
+            <span className="badge">{m.role}</span>
+            {isOwner && m.role !== 'owner' && m.user_id !== user?.id && <button className="btn-outline min-h-[40px] px-3 text-red-600" onClick={() => remove(m.user_id)}>Remove</button>}
+          </div>
+        ))}
+      </div>
+      {isOwner && (
+        <div className="card space-y-3">
+          <h2 className="h2">Add someone</h2>
+          <p className="text-sm text-slate-500">They need a Bandwagon account first. Admins manage the club; scanners can only scan tickets.</p>
+          <Field label="Email"><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+          <Field label="Role">
+            <select className="input" value={role} onChange={(e) => setRole(e.target.value as any)}>
+              <option value="scanner">Scanner (gate staff)</option>
+              <option value="admin">Admin</option>
+            </select>
+          </Field>
+          <ErrorNote error={error} />
+          {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
+          <button className="btn-primary" onClick={add} disabled={!email}>Add to club</button>
+        </div>
+      )}
+    </div>
+  )
+}

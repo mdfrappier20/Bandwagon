@@ -1,0 +1,131 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { publicImage } from '../lib/supabase'
+
+export function Spinner({ label }: { label?: string }) {
+  return (
+    <div className="flex items-center justify-center gap-3 py-12 text-slate-500" role="status">
+      <div className="h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-brand" />
+      {label && <span className="text-sm">{label}</span>}
+    </div>
+  )
+}
+
+export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center">
+      <img src="/logo-mark.png" alt="" className="h-12 w-12 opacity-30" />
+      <p className="font-semibold text-slate-700">{title}</p>
+      {children && <div className="text-sm text-slate-500">{children}</div>}
+    </div>
+  )
+}
+
+export function ErrorNote({ error }: { error?: string | null }) {
+  if (!error) return null
+  return (
+    <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+      {error}
+    </p>
+  )
+}
+
+export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <label className="block">
+      <span className="label">{label}</span>
+      {children}
+      {hint && <span className="mt-1 block text-xs text-slate-500">{hint}</span>}
+    </label>
+  )
+}
+
+export function Crest({ path, name, size = 40 }: { path?: string | null; name: string; size?: number }) {
+  const url = publicImage(path)
+  const initials = name
+    .split(/\s+/)
+    .map((w) => w[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase()
+  return url ? (
+    <img src={url} alt={`${name} crest`} style={{ width: size, height: size }} className="rounded-full bg-white object-contain" />
+  ) : (
+    <div
+      style={{ width: size, height: size }}
+      className="flex shrink-0 items-center justify-center rounded-full bg-brand text-xs font-bold text-onbrand"
+      aria-hidden
+    >
+      {initials}
+    </div>
+  )
+}
+
+export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className={`relative h-7 w-12 shrink-0 rounded-full transition ${checked ? 'bg-brand' : 'bg-slate-300'}`}
+    >
+      <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition ${checked ? 'left-5' : 'left-0.5'}`} />
+    </button>
+  )
+}
+
+export function Modal({ open, onClose, children, title }: { open: boolean; onClose: () => void; children: ReactNode; title?: string }) {
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, onClose])
+  if (!open) return null
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="safe-bottom max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 sm:max-w-lg sm:rounded-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {title && <h2 className="h2 mb-3">{title}</h2>}
+        {children}
+      </div>
+    </div>
+  )
+}
+
+export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: string }) {
+  return (
+    <div className="card">
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+      <p className="mt-1 text-2xl font-extrabold">{value}</p>
+      {sub && <p className="text-xs text-slate-500">{sub}</p>}
+    </div>
+  )
+}
+
+/** Tiny hook for loading data once and exposing a reload function. */
+export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
+  const [data, setData] = useState<T | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    let live = true
+    setLoading(true)
+    fn()
+      .then((d) => live && (setData(d), setError(null)))
+      .catch((e) => live && setError(e?.message ?? String(e)))
+      .finally(() => live && setLoading(false))
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [...deps, tick])
+  return { data, error, loading, reload: () => setTick((t) => t + 1) }
+}

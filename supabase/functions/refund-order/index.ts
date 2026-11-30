@@ -1,0 +1,76 @@
+import { createClient } from 'npm:@supabase/supabase-js@2'
+
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+}
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
+class HttpError extends Error {
+  constructor(public status: number, message: string) {
+    super(message)
+  }
+}
+
+const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+
+async function caller(req: Request) {
+  const token = (req.headers.get('Authorization') ?? '').replace('Bearer ', '')
+  const { data, error } = await admin.auth.getUser(token)
+  if (error || !data.user) throw new HttpError(401, 'Please sign in again.')
+  return data.user
+}
+
+// Full or partial refund. For online orders the money goes back through Stripe and Bandwagon's fee
+// is returned in proportion; the ledger gets a matching negative row.
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
+  try {
+    const user = await caller(req)
+    const { order_id, amount_cents, reason, void_ticket_ids, void_all } = await req.json()
+    const amount = Math.floor(Number(amount_cents))
+    if (!order_id || !(amount > 0)) throw new HttpError(400, 'Enter a refund amount.')
+
+    const { data: order } = await admin.from('orders').select('*').eq('id', order_id).maybeSingle()
+    if (!order) throw new HttpError(404, 'Order not found.')
+
+    const { data: member } = await admin.from('club_members').select('role').eq('club_id', order.club_id).eq('user_id', user.id).maybeSingle()
+    if (!member || !['owner', 'admin'].includes(member.role)) throw new HttpError(403, 'Only club admins can refund orders.')
+    if (amount > order.total_cents - order.refunded_cents) throw new HttpError(400, 'That is more than is left to refund.')
+
+    let providerRefundId: string | null = null
+    if (order.order_type === 'online' && order.provider === 'stripe') {
+      const key = Deno.env.get('STRIPE_SECRET_KEY')
+      if (!key) throw new HttpError(503, 'Payments are not switched on.')
+      const { data: billing } = await admin.from('club_billing').select('stripe_account_id').eq('club_id', order.club_id).single()
+      const body = new URLSearchParams({ payment_intent: order.provider_payment_id, amount: String(amount) })
+      if (order.platform_fee_cents > 0) body.set('refund_application_fee', 'true') // Stripe returns the fee in proportion
+      const res = await fetch('https://api.stripe.com/v1/refunds', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${key}`, 'Stripe-Account': billing!.stripe_account_id, 'Content-Type': 'application/x-www-form-urlencoded' },
+        body,
+      })
+      const out = await res.json()
+      if (!res.ok) throw new HttpError(502, out?.error?.message ?? 'Stripe could not process the refund.')
+      providerRefundId = out.id
+    }
+
+    const { error } = await admin.rpc('record_refund', {
+      p: {
+        order_id,
+        amount_cents: amount,
+        reason: reason || null,
+        provider_refund_id: providerRefundId,
+        created_by: user.id,
+        void_all: !!void_all,
+        void_ticket_ids: Array.isArray(void_ticket_ids) ? void_ticket_ids : [],
+      },
+    })
+    if (error) throw new HttpError(500, `The refund went through at the payment provider but could not be recorded: ${error.message}`)
+    return json({ ok: true, provider_refund_id: providerRefundId })
+  } catch (e) {
+    const status = e instanceof HttpError ? e.status : 500
+    return json({ error: e instanceof Error ? e.message : 'Something went wrong.' }, status)
+  }
+})

@@ -1,0 +1,5 @@
+project_id = "clloiwyeuziqpeqoiqtj"
+
+# Stripe calls this one without a user token; it verifies Stripe's signature itself.
+[functions.stripe-webhook]
+verify_jwt = false

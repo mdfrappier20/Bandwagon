@@ -1,0 +1,141 @@
+import { createClient } from 'npm:@supabase/supabase-js@2'
+
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+}
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
+class HttpError extends Error {
+  constructor(public status: number, message: string) {
+    super(message)
+  }
+}
+
+const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+
+async function caller(req: Request) {
+  const token = (req.headers.get('Authorization') ?? '').replace('Bearer ', '')
+  const { data, error } = await admin.auth.getUser(token)
+  if (error || !data.user) throw new HttpError(401, 'Please sign in to continue.')
+  return data.user
+}
+
+function siteOrigin(returnUrl: string): string {
+  const site = Deno.env.get('SITE_URL')
+  const asked = new URL(returnUrl).origin
+  if (!site) return asked
+  const allowed = new URL(site).origin
+  return asked === allowed || asked.startsWith('http://localhost') ? asked : allowed
+}
+
+// All amounts and fees are calculated here, never in the browser.
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
+  try {
+    const user = await caller(req)
+    const stripeKey = Deno.env.get('STRIPE_SECRET_KEY')
+    if (!stripeKey) throw new HttpError(503, 'Payments are not switched on yet.')
+
+    const { game_id, lines, return_url } = await req.json()
+    if (!game_id || !Array.isArray(lines) || lines.length === 0) throw new HttpError(400, 'Your basket is empty.')
+    const wanted = new Map<string, number>()
+    for (const l of lines) {
+      const qty = Math.floor(Number(l.qty))
+      if (!l.product_id || !(qty >= 1 && qty <= 50)) throw new HttpError(400, 'Invalid ticket quantity.')
+      wanted.set(l.product_id, (wanted.get(l.product_id) ?? 0) + qty)
+    }
+
+    const { data: game } = await admin.from('games').select('id, title, status, club_id, clubs(name, status)').eq('id', game_id).maybeSingle()
+    if (!game || game.status !== 'on_sale' || (game as any).clubs?.status !== 'active') throw new HttpError(400, "Tickets for this game aren't on sale.")
+
+    const { data: billing } = await admin.from('club_billing').select('*').eq('club_id', game.club_id).single()
+    if (!billing?.stripe_account_id || !billing.stripe_charges_enabled) throw new HttpError(400, "This club hasn't finished setting up payments yet.")
+
+    const { data: settings } = await admin.from('club_settings').select('currency').eq('club_id', game.club_id).maybeSingle()
+    const currency = settings?.currency ?? 'usd'
+
+    const { data: products } = await admin
+      .from('ticket_products')
+      .select('id, name, price_cents, quantity, sold_count, max_per_order, active, sale_starts_at, sale_ends_at')
+      .eq('game_id', game_id)
+      .in('id', [...wanted.keys()])
+    if (!products || products.length !== wanted.size) throw new HttpError(400, 'Some tickets are no longer available.')
+
+    const now = Date.now()
+    let subtotal = 0
+    const items: { id: string; name: string; qty: number; price: number }[] = []
+    for (const p of products) {
+      const qty = wanted.get(p.id)!
+      if (!p.active || (p.sale_starts_at && new Date(p.sale_starts_at).getTime() > now) || (p.sale_ends_at && new Date(p.sale_ends_at).getTime() < now))
+        throw new HttpError(400, `${p.name} isn't on sale right now.`)
+      if (qty > p.max_per_order) throw new HttpError(400, `You can buy up to ${p.max_per_order} ${p.name} tickets per order.`)
+      if (p.quantity != null && p.sold_count + qty > p.quantity) throw new HttpError(400, `Only ${Math.max(p.quantity - p.sold_count, 0)} ${p.name} tickets left.`)
+      subtotal += qty * p.price_cents
+      items.push({ id: p.id, name: p.name, qty, price: p.price_cents })
+    }
+    if (subtotal <= 0) throw new HttpError(400, 'Nothing to pay for this order.')
+
+    // Platform fee: 2% by default, zero when HQ has waived it for this club.
+    const waived = billing.fee_waived
+    const platformFee = waived ? 0 : Math.round((subtotal * billing.platform_fee_bps) / 10000)
+    const bookingFee = billing.fee_mode === 'pass_on' && !waived ? platformFee : 0
+    const total = subtotal + bookingFee
+    if (total < 50) throw new HttpError(400, 'The minimum online payment is $0.50.')
+
+    const origin = siteOrigin(return_url ?? '')
+    const body = new URLSearchParams()
+    body.set('mode', 'payment')
+    body.set('success_url', `${origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}`)
+    body.set('cancel_url', `${origin}/checkout`)
+    if (user.email) body.set('customer_email', user.email)
+    body.set('client_reference_id', user.id)
+    items.forEach((it, i) => {
+      body.set(`line_items[${i}][quantity]`, String(it.qty))
+      body.set(`line_items[${i}][price_data][currency]`, currency)
+      body.set(`line_items[${i}][price_data][unit_amount]`, String(it.price))
+      body.set(`line_items[${i}][price_data][product_data][name]`, `${it.name} · ${game.title}`)
+    })
+    if (bookingFee > 0) {
+      const i = items.length
+      body.set(`line_items[${i}][quantity]`, '1')
+      body.set(`line_items[${i}][price_data][currency]`, currency)
+      body.set(`line_items[${i}][price_data][unit_amount]`, String(bookingFee))
+      body.set(`line_items[${i}][price_data][product_data][name]`, 'Booking fee')
+    }
+    if (platformFee > 0) body.set('payment_intent_data[application_fee_amount]', String(platformFee))
+    const meta: Record<string, string> = {
+      club_id: game.club_id,
+      game_id,
+      buyer_id: user.id,
+      lines: items.map((it) => `${it.id}:${it.qty}:${it.price}`).join('|'),
+      subtotal: String(subtotal),
+      booking_fee: String(bookingFee),
+      platform_fee: String(platformFee),
+      fee_mode: billing.fee_mode,
+      fee_waived: String(waived),
+      fee_bps: String(billing.platform_fee_bps),
+    }
+    for (const [k, v] of Object.entries(meta)) {
+      body.set(`metadata[${k}]`, v)
+      body.set(`payment_intent_data[metadata][${k}]`, v)
+    }
+
+    const res = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${stripeKey}`,
+        'Stripe-Account': billing.stripe_account_id,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body,
+    })
+    const session = await res.json()
+    if (!res.ok) throw new HttpError(502, session?.error?.message ?? 'Stripe could not start the payment.')
+    return json({ url: session.url })
+  } catch (e) {
+    const status = e instanceof HttpError ? e.status : 500
+    return json({ error: e instanceof Error ? e.message : 'Something went wrong.' }, status)
+  }
+})

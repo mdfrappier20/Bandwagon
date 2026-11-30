@@ -1,0 +1,310 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { callFn, supabase } from '../../lib/supabase'
+import { useAuth } from '../../lib/auth'
+import { centsToDollars, dollarsToCents, fmtDate, fmtTime, formatMoney, DEFAULT_TZ } from '../../lib/format'
+import { Empty, ErrorNote, Field, Modal, Spinner, Stat, useAsync } from '../../components/ui'
+import { QR } from '../fan/Wallet'
+
+const TYPE_LABEL: Record<string, string> = { online: 'Online', box_office: 'Box office', comp: 'Complimentary' }
+const COMP_REASONS = ['Away', 'Competition', 'Director', 'League', 'Media', 'Player', 'Scout', 'Sponsor', 'Staff', 'Other']
+
+export function OrdersList() {
+  const { activeClub } = useAuth()
+  const clubId = activeClub!.club_id
+  const [q, setQ] = useState('')
+  const [type, setType] = useState('all')
+
+  const d = useAsync(async () => {
+    const [orders, settings] = await Promise.all([
+      supabase
+        .from('orders')
+        .select('id, order_number, buyer_email, created_at, status, order_type, total_cents, refunded_cents, games(title), order_items(description, quantity)')
+        .eq('club_id', clubId)
+        .order('created_at', { ascending: false })
+        .limit(500),
+      supabase.from('club_settings').select('timezone').eq('club_id', clubId).maybeSingle(),
+    ])
+    if (orders.error) throw orders.error
+    return { orders: orders.data ?? [], tz: settings.data?.timezone ?? DEFAULT_TZ }
+  }, [clubId])
+
+  if (d.loading) return <Spinner />
+  if (d.error) return <div className="page"><ErrorNote error={d.error} /></div>
+  const { orders, tz } = d.data!
+  const live = orders.filter((o: any) => o.status !== 'cancelled')
+  const revenue = live.reduce((s: number, o: any) => s + o.total_cents - o.refunded_cents, 0)
+  const rows = orders
+    .filter((o: any) => type === 'all' || o.order_type === type)
+    .filter((o: any) => !q || String(o.order_number) === q.replace('#', '') || (o.buyer_email ?? '').toLowerCase().includes(q.toLowerCase()))
+
+  return (
+    <div className="page space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="h1">Orders</h1>
+        <Link to="/admin/orders/new" className="btn-primary">New order</Link>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <Stat label="Revenue" value={formatMoney(revenue)} sub="after refunds" />
+        <Stat label="Orders" value={live.length} />
+      </div>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <input className="input sm:max-w-xs" placeholder="Search order number or email" aria-label="Search orders" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select className="input sm:max-w-[12rem]" aria-label="Order type" value={type} onChange={(e) => setType(e.target.value)}>
+          <option value="all">All types</option>
+          {Object.entries(TYPE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+      </div>
+      {rows.length === 0 ? (
+        <Empty title="No orders yet" />
+      ) : (
+        <div className="space-y-2">
+          {rows.map((o: any) => (
+            <Link key={o.id} to={`/admin/orders/${o.id}`} className="card flex flex-wrap items-center gap-3 hover:border-brand">
+              <div className="min-w-0 flex-1 basis-52">
+                <p className="font-bold">#{o.order_number} <span className="badge ml-1">{TYPE_LABEL[o.order_type]}</span>{o.status !== 'paid' && <span className="badge ml-1 bg-amber-100 text-amber-800">{o.status.replace('_', ' ')}</span>}</p>
+                <p className="truncate text-sm text-slate-500">{o.buyer_email ?? '—'} · {fmtDate(o.created_at, tz)} {fmtTime(o.created_at, tz)}</p>
+                <p className="truncate text-sm">{o.games?.title} · {o.order_items.map((i: any) => `${i.quantity}× ${i.description}`).join(', ')}</p>
+              </div>
+              <p className="font-extrabold">{formatMoney(o.total_cents)}</p>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function OrderDetail() {
+  const { id } = useParams()
+  const [amount, setAmount] = useState('')
+  const [reason, setReason] = useState('')
+  const [voidIds, setVoidIds] = useState<string[]>([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [qrTicket, setQrTicket] = useState<any>(null)
+
+  const d = useAsync(async () => {
+    const [o, t, r] = await Promise.all([
+      supabase.from('orders').select('*, games(title, starts_at), order_items(*)').eq('id', id).maybeSingle(),
+      supabase.from('tickets').select('id, qr_token, status, holder_name, holder_email, ticket_products(name)').eq('order_id', id).order('created_at'),
+      supabase.from('refunds').select('*').eq('order_id', id).order('created_at'),
+    ])
+    if (o.error) throw o.error
+    return { order: o.data, tickets: t.data ?? [], refunds: r.data ?? [] }
+  }, [id])
+
+  useEffect(() => {
+    if (d.data?.order) setAmount(centsToDollars(d.data.order.total_cents - d.data.order.refunded_cents))
+  }, [d.data?.order?.id, d.data?.order?.refunded_cents])
+
+  if (d.loading) return <Spinner />
+  if (d.error || !d.data?.order) return <div className="page"><ErrorNote error={d.error ?? 'Order not found'} /></div>
+  const { order, tickets, refunds } = d.data
+  const remaining = order.total_cents - order.refunded_cents
+
+  async function refund(e: FormEvent) {
+    e.preventDefault()
+    const cents = dollarsToCents(amount)
+    if (cents <= 0 || cents > remaining) return setError(`Enter an amount up to ${formatMoney(remaining)}.`)
+    if (!confirm(`Refund ${formatMoney(cents)}${voidIds.length ? ` and cancel ${voidIds.length} ticket(s)` : ''}? This can't be undone.`)) return
+    setBusy(true)
+    setError(null)
+    try {
+      await callFn('refund-order', { order_id: order.id, amount_cents: cents, reason, void_ticket_ids: voidIds, void_all: cents === remaining })
+      setVoidIds([])
+      d.reload()
+    } catch (err: any) {
+      setError(err.message)
+    }
+    setBusy(false)
+  }
+
+  return (
+    <div className="page max-w-2xl space-y-4">
+      <Link to="/admin/orders" className="text-sm font-semibold text-brand">← Orders</Link>
+      <h1 className="h1">Order #{order.order_number}</h1>
+
+      <div className="card space-y-1 text-sm">
+        <p><span className="text-slate-500">Type</span> <strong>{TYPE_LABEL[order.order_type]}</strong> · <span className="badge">{order.status.replace('_', ' ')}</span></p>
+        <p><span className="text-slate-500">Game</span> <strong>{order.games?.title}</strong></p>
+        <p><span className="text-slate-500">Customer</span> <strong>{order.buyer_email ?? '—'}</strong></p>
+        {order.comp_reason && <p><span className="text-slate-500">Comp reason</span> <strong>{order.comp_reason}</strong></p>}
+        {order.payment_note && <p><span className="text-slate-500">Payment note</span> <strong>{order.payment_note}</strong></p>}
+        <ul className="divide-y divide-slate-100 pt-2">
+          {order.order_items.map((i: any) => (
+            <li key={i.id} className="flex justify-between py-1.5"><span>{i.quantity} × {i.description}</span><span>{formatMoney(i.quantity * i.unit_price_cents)}</span></li>
+          ))}
+          {order.booking_fee_cents > 0 && <li className="flex justify-between py-1.5"><span>Booking fee</span><span>{formatMoney(order.booking_fee_cents)}</span></li>}
+          <li className="flex justify-between pt-2 font-extrabold"><span>Total</span><span>{formatMoney(order.total_cents)}</span></li>
+          {order.refunded_cents > 0 && <li className="flex justify-between pt-1 text-red-700"><span>Refunded</span><span>−{formatMoney(order.refunded_cents)}</span></li>}
+        </ul>
+        {order.order_type === 'online' && (
+          <p className="pt-2 text-xs text-slate-500">
+            Bandwagon fee on this order: {order.fee_waived_applied ? 'waived' : formatMoney(order.platform_fee_cents)} ({order.fee_mode_applied === 'pass_on' ? 'paid by the fan' : 'absorbed by the club'})
+          </p>
+        )}
+      </div>
+
+      <section className="card space-y-2">
+        <h2 className="h2">Tickets</h2>
+        {tickets.map((t: any) => (
+          <div key={t.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 p-2">
+            <label className="flex min-h-[44px] items-center gap-2 text-sm">
+              {remaining > 0 && t.status !== 'void' && (
+                <input type="checkbox" className="h-5 w-5" checked={voidIds.includes(t.id)} onChange={(e) => setVoidIds((l) => (e.target.checked ? [...l, t.id] : l.filter((x) => x !== t.id)))} aria-label={`Cancel ${t.ticket_products?.name} ticket`} />
+              )}
+              <span>
+                <strong>{t.ticket_products?.name}</strong>
+                {t.holder_name && <span className="text-slate-500"> · {t.holder_name}</span>}
+                <span className="badge ml-2">{t.status}</span>
+              </span>
+            </label>
+            {t.status === 'valid' && <button className="btn-outline min-h-[40px] px-3" onClick={() => setQrTicket(t)}>QR</button>}
+          </div>
+        ))}
+      </section>
+
+      {remaining > 0 && (
+        <form onSubmit={refund} className="card space-y-3">
+          <h2 className="h2">Refund</h2>
+          <p className="text-sm text-slate-500">
+            {order.order_type === 'online' ? "Refunds go back to the fan's card. Bandwagon's fee is refunded in proportion." : 'This records the refund and cancels tickets; return any cash or card payment yourself.'} Tick tickets above to cancel them.
+          </p>
+          <Field label="Amount ($)"><input className="input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+          <Field label="Reason"><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+          <ErrorNote error={error} />
+          <button className="btn-danger" disabled={busy}>{busy ? 'Refunding…' : 'Issue refund'}</button>
+        </form>
+      )}
+
+      {refunds.length > 0 && (
+        <section className="card text-sm">
+          <h2 className="h2 mb-2">Refund history</h2>
+          {refunds.map((r: any) => (
+            <p key={r.id}>{new Date(r.created_at).toLocaleString()} · {formatMoney(r.amount_cents)}{r.platform_fee_refunded_cents > 0 ? ` (fee returned ${formatMoney(r.platform_fee_refunded_cents)})` : ''}{r.reason ? ` · ${r.reason}` : ''}</p>
+          ))}
+        </section>
+      )}
+
+      <Modal open={!!qrTicket} onClose={() => setQrTicket(null)} title={qrTicket?.ticket_products?.name}>
+        {qrTicket && (
+          <div className="flex flex-col items-center gap-3">
+            <QR value={qrTicket.qr_token} size={260} />
+            <p className="text-sm text-slate-500">{qrTicket.holder_name ?? 'Ticket'}</p>
+            <button className="btn-outline" onClick={() => setQrTicket(null)}>Close</button>
+          </div>
+        )}
+      </Modal>
+    </div>
+  )
+}
+
+export function NewOrder() {
+  const { activeClub } = useAuth()
+  const clubId = activeClub!.club_id
+  const nav = useNavigate()
+  const [gameId, setGameId] = useState('')
+  const [qty, setQty] = useState<Record<string, number>>({})
+  const [type, setType] = useState<'box_office' | 'comp'>('box_office')
+  const [reason, setReason] = useState('')
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [note, setNote] = useState('Cash')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const games = useAsync(async () => {
+    const { data } = await supabase
+      .from('games')
+      .select('id, title, starts_at')
+      .eq('club_id', clubId)
+      .neq('status', 'cancelled')
+      .gte('starts_at', new Date(Date.now() - 24 * 3600e3).toISOString())
+      .order('starts_at')
+    return data ?? []
+  }, [clubId])
+
+  const products = useAsync(async () => {
+    if (!gameId) return []
+    const { data } = await supabase.from('ticket_products').select('id, name, price_cents, quantity, sold_count').eq('game_id', gameId).eq('active', true).order('sort_order')
+    return data ?? []
+  }, [gameId])
+
+  const lines = (products.data ?? []).filter((p: any) => (qty[p.id] ?? 0) > 0)
+  const total = type === 'comp' ? 0 : lines.reduce((s: number, p: any) => s + qty[p.id] * p.price_cents, 0)
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setError(null)
+    if (!gameId || lines.length === 0) return setError('Choose a game and at least one ticket.')
+    if (type === 'comp' && !reason) return setError('Complimentary tickets need a reason.')
+    setBusy(true)
+    try {
+      const { order_id } = await callFn<{ order_id: string }>('create-manual-order', {
+        club_id: clubId,
+        game_id: gameId,
+        order_type: type,
+        comp_reason: type === 'comp' ? reason : undefined,
+        payment_note: type === 'box_office' ? note : undefined,
+        holder_name: name || undefined,
+        holder_email: email || undefined,
+        lines: lines.map((p: any) => ({ product_id: p.id, qty: qty[p.id] })),
+      })
+      nav(`/admin/orders/${order_id}`, { replace: true })
+    } catch (err: any) {
+      setError(err.message)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="page max-w-xl space-y-4">
+      <Link to="/admin/orders" className="text-sm font-semibold text-brand">← Orders</Link>
+      <h1 className="h1">New order</h1>
+      <div className="card space-y-4">
+        <Field label="Game">
+          <select className="input" value={gameId} onChange={(e) => { setGameId(e.target.value); setQty({}) }}>
+            <option value="">Choose a game…</option>
+            {(games.data ?? []).map((g: any) => <option key={g.id} value={g.id}>{g.title} · {new Date(g.starts_at).toLocaleDateString()}</option>)}
+          </select>
+        </Field>
+        {(products.data ?? []).map((p: any) => (
+          <div key={p.id} className="flex items-center justify-between gap-3">
+            <div>
+              <p className="font-semibold">{p.name}</p>
+              <p className="text-sm text-slate-500">{formatMoney(p.price_cents)}{p.quantity != null ? ` · ${Math.max(p.quantity - p.sold_count, 0)} left` : ''}</p>
+            </div>
+            <input className="input w-20 text-center" type="number" min={0} aria-label={`${p.name} quantity`} value={qty[p.id] ?? 0} onChange={(e) => setQty((q) => ({ ...q, [p.id]: Math.max(0, parseInt(e.target.value || '0', 10)) }))} />
+          </div>
+        ))}
+      </div>
+
+      <div className="card space-y-4">
+        <div className="flex gap-2">
+          <button type="button" className={type === 'box_office' ? 'btn-primary' : 'btn-outline'} onClick={() => setType('box_office')}>Box office sale</button>
+          <button type="button" className={type === 'comp' ? 'btn-primary' : 'btn-outline'} onClick={() => setType('comp')}>Complimentary</button>
+        </div>
+        {type === 'comp' ? (
+          <Field label="Reason (required)" hint="Complimentary tickets are $0 and carry no Bandwagon fee.">
+            <select className="input" value={reason} onChange={(e) => setReason(e.target.value)}>
+              <option value="">Choose a reason…</option>
+              {COMP_REASONS.map((r) => <option key={r}>{r}</option>)}
+            </select>
+          </Field>
+        ) : (
+          <Field label="Payment taken" hint="For your records. Card payments at the gate aren't processed by Bandwagon yet.">
+            <input className="input" value={note} onChange={(e) => setNote(e.target.value)} />
+          </Field>
+        )}
+        <Field label="Ticket holder name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label="Ticket holder email (optional)" hint="If they have a Bandwagon account, the tickets appear in their wallet.">
+          <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </Field>
+        <p className="text-lg font-extrabold">Total {formatMoney(total)}</p>
+        <ErrorNote error={error} />
+        <button className="btn-primary w-full" disabled={busy}>{busy ? 'Creating…' : 'Create order'}</button>
+      </div>
+    </form>
+  )
+}
