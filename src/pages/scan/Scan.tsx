@@ -36,6 +36,17 @@ export default function Scan() {
   const [camError, setCamError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [manual, setManual] = useState(false)
+  const [camOn, setCamOn] = useState(false)
+
+  // If camera access was already granted, start right away. Otherwise wait for a tap,
+  // because phones only show the permission prompt for a deliberate button press.
+  useEffect(() => {
+    let cancelled = false
+    ;(navigator as any).permissions?.query({ name: 'camera' as PermissionName })
+      .then((p: PermissionStatus) => { if (!cancelled && p.state === 'granted') setCamOn(true) })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
 
   const games = useAsync(async () => {
     const from = new Date(Date.now() - 24 * 3600e3).toISOString()
@@ -104,7 +115,7 @@ export default function Scan() {
   }, [outcome])
 
   useEffect(() => {
-    if (!videoRef.current || manual) return
+    if (!videoRef.current || manual || !camOn) return
     const scanner = new QrScanner(videoRef.current, (r) => submit(r.data), {
       preferredCamera: 'environment',
       highlightScanRegion: true,
@@ -113,13 +124,23 @@ export default function Scan() {
       returnDetailedScanResult: true,
     })
     scannerRef.current = scanner
-    scanner.start().catch(() => setCamError('The camera is blocked or unavailable. Allow camera access in your browser settings, or use manual search.'))
+    scanner.start().then(() => setCamError(null)).catch((e) => {
+      const msg = String(e?.name ?? e)
+      setCamOn(false)
+      setCamError(
+        /NotAllowed|Permission/i.test(msg)
+          ? 'Camera access is blocked. Tap the lock or "aA" icon in your browser address bar, set Camera to Allow, then tap Turn on camera again.'
+          : /NotFound|Camera not found/i.test(msg)
+            ? 'No camera was found on this device. Use manual search instead.'
+            : 'The camera could not start. Check that no other app is using it, then try again, or use manual search.',
+      )
+    })
     return () => {
       scanner.stop()
       scanner.destroy()
       scannerRef.current = null
     }
-  }, [submit, manual])
+  }, [submit, manual, camOn])
 
   if (games.loading) return <Spinner label="Loading games…" />
   const tz = games.data?.tz ?? DEFAULT_TZ
@@ -146,7 +167,13 @@ export default function Scan() {
       {!manual ? (
         <div className="relative overflow-hidden rounded-2xl bg-black">
           <video ref={videoRef} className="aspect-square w-full object-cover" muted playsInline />
-          {camError && <p className="absolute inset-0 flex items-center justify-center bg-black/80 p-6 text-center text-sm">{camError}</p>}
+          {!camOn && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/85 p-6 text-center">
+              {camError && <p className="text-sm">{camError}</p>}
+              <p className="text-sm text-white/70">Bandwagon needs your camera to scan tickets.</p>
+              <button className="btn-primary" onClick={() => { setCamError(null); setCamOn(true) }}>Turn on camera</button>
+            </div>
+          )}
         </div>
       ) : (
         <ManualSearch gameId={gameId} onAdmit={submit} />
