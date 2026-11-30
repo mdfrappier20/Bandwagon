@@ -66,7 +66,8 @@ export function Signup() {
   const [params] = useSearchParams()
   const next = params.get('next')
   const nav = useNavigate()
-  const [name, setName] = useState('')
+  const [first, setFirst] = useState('')
+  const [last, setLast] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -81,7 +82,7 @@ export function Signup() {
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
-      options: { data: { full_name: name }, emailRedirectTo: window.location.origin + (next ?? '/choose') },
+      options: { data: { first_name: first.trim(), last_name: last.trim(), full_name: `${first.trim()} ${last.trim()}` }, emailRedirectTo: window.location.origin + (next ?? '/choose') },
     })
     setBusy(false)
     if (error) return setError(error.message)
@@ -99,9 +100,14 @@ export function Signup() {
   return (
     <Frame title="Create your account">
       <form onSubmit={submit} className="space-y-4">
-        <Field label="Full name">
-          <input className="input" autoComplete="name" required value={name} onChange={(e) => setName(e.target.value)} />
-        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="First name">
+            <input className="input" autoComplete="given-name" required value={first} onChange={(e) => setFirst(e.target.value)} />
+          </Field>
+          <Field label="Last name">
+            <input className="input" autoComplete="family-name" required value={last} onChange={(e) => setLast(e.target.value)} />
+          </Field>
+        </div>
         <Field label="Email">
           <input className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
