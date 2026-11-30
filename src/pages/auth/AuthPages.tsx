@@ -66,6 +66,8 @@ export function Signup() {
   const [params] = useSearchParams()
   const next = params.get('next')
   const nav = useNavigate()
+  // After confirming their email, new people land on Home, unless they were in the middle of picking a game.
+  const confirmTarget = next && /^\/(fixture|club|checkout)\//.test(next) ? next : '/'
   const [first, setFirst] = useState('')
   const [last, setLast] = useState('')
   const [email, setEmail] = useState('')
@@ -82,11 +84,11 @@ export function Signup() {
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
-      options: { data: { first_name: first.trim(), last_name: last.trim(), full_name: `${first.trim()} ${last.trim()}` }, emailRedirectTo: window.location.origin + (next ?? '/choose') },
+      options: { data: { first_name: first.trim(), last_name: last.trim(), full_name: `${first.trim()} ${last.trim()}` }, emailRedirectTo: window.location.origin + confirmTarget },
     })
     setBusy(false)
     if (error) return setError(error.message)
-    if (data.session) nav(next ?? '/choose', { replace: true })
+    if (data.session) nav(confirmTarget, { replace: true })
     else setSent(true) // email confirmation is switched on
   }
 
