@@ -3,6 +3,19 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 const enc = new TextEncoder()
 
+// Emails the tickets for an order. Never blocks or fails the order itself.
+async function sendTicketEmail(orderId: string) {
+  try {
+    await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/send-ticket-email`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ order_id: orderId }),
+    })
+  } catch (e) {
+    console.error('ticket email request failed', e)
+  }
+}
+
 async function verifySignature(payload: string, header: string, secret: string): Promise<boolean> {
   const t = header.split(',').find((p) => p.startsWith('t='))?.slice(2)
   const sigs = header.split(',').filter((p) => p.startsWith('v1=')).map((p) => p.slice(3))
@@ -44,7 +57,7 @@ Deno.serve(async (req) => {
           .map(([id, qty, price]) => ({ product_id: id, qty: Number(qty), unit_price_cents: Number(price) }))
         const { data: products } = await admin.from('ticket_products').select('id, name').in('id', parsed.map((p) => p.product_id))
         const { data: profile } = await admin.from('profiles').select('full_name, email').eq('id', m.buyer_id).maybeSingle()
-        const { error } = await admin.rpc('fulfill_order', {
+        const { data: orderId, error } = await admin.rpc('fulfill_order', {
           p: {
             club_id: m.club_id,
             game_id: m.game_id,
@@ -67,6 +80,7 @@ Deno.serve(async (req) => {
           },
         })
         if (error) throw new Error(`fulfill_order failed: ${error.message}`)
+        if (orderId) await sendTicketEmail(orderId)
         if (s.amount_total !== Number(m.subtotal) + Number(m.booking_fee)) console.error('Amount mismatch on session', s.id)
       }
     } else if (event.type === 'account.updated') {

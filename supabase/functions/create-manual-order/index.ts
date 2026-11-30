@@ -13,6 +13,19 @@ class HttpError extends Error {
   }
 }
 
+// Emails the tickets for an order. Never blocks or fails the order itself.
+async function sendTicketEmail(orderId: string) {
+  try {
+    await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/send-ticket-email`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ order_id: orderId }),
+    })
+  } catch (e) {
+    console.error('ticket email request failed', e)
+  }
+}
+
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 
 async function caller(req: Request) {
@@ -78,6 +91,7 @@ Deno.serve(async (req) => {
       },
     })
     if (error) throw new HttpError(error.message.includes('sold_out') ? 409 : 500, error.message.includes('sold_out') ? `Not enough tickets left (${error.message.split(': ')[1] ?? 'sold out'}).` : error.message)
+    if (orderId && email) await sendTicketEmail(orderId)
     return json({ order_id: orderId })
   } catch (e) {
     const status = e instanceof HttpError ? e.status : 500
