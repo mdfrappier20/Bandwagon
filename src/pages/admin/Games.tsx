@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { supabase } from '../../lib/supabase'
+import { supabase, uploadClubImage } from '../../lib/supabase'
+import { ImagePicker } from '../../components/Branding'
 import { useAuth } from '../../lib/auth'
 import { centsToDollars, dollarsToCents, fmtDate, fmtTime, formatMoney, localInputToUtc, utcToLocalInput, DEFAULT_TZ } from '../../lib/format'
 import { Empty, ErrorNote, Field, Spinner, Toggle, useAsync } from '../../components/ui'
@@ -107,6 +108,8 @@ export function GameEdit() {
   const { activeClub } = useAuth()
   const clubId = activeClub!.club_id
   const clubName = activeClub!.club.name
+  const [oppLogo, setOppLogo] = useState<File | null>(null)
+  const [currentOppLogo, setCurrentOppLogo] = useState<string | null>(null)
   const [teams, setTeams] = useState<{ id: string; name: string }[]>([])
 
   const [tz, setTz] = useState(DEFAULT_TZ)
@@ -132,6 +135,7 @@ export function GameEdit() {
       if (!g.data) {
         setError('Game not found')
       } else {
+        setCurrentOppLogo(g.data.opponent_logo_path ?? null)
         setF({
           team_id: g.data.team_id ?? '',
           title: g.data.title,
@@ -169,9 +173,18 @@ export function GameEdit() {
     const teamName = teams.find((t) => t.id === f.team_id)?.name ?? clubName
     const title = f.title.trim() || (f.opponent ? (f.is_home ? `${teamName} vs ${f.opponent}` : `${f.opponent} vs ${teamName}`) : '')
     if (!title) return setError('Give the game a title or an opponent.')
+    let opponent_logo_path = currentOppLogo
+    if (oppLogo) {
+      try {
+        opponent_logo_path = await uploadClubImage(clubId, oppLogo, 'team')
+      } catch (err: any) {
+        return setError(err.message)
+      }
+    }
     const row = {
       club_id: clubId,
       team_id: f.team_id || null,
+      opponent_logo_path,
       title,
       opponent: f.opponent || null,
       competition: f.competition || null,
@@ -188,6 +201,8 @@ export function GameEdit() {
     } else {
       const { error } = await supabase.from('games').update(row).eq('id', id)
       if (error) return setError(error.message)
+      setOppLogo(null)
+      setCurrentOppLogo(opponent_logo_path)
       setSaved('Game saved')
       setTimeout(() => setSaved(null), 2500)
     }
@@ -246,6 +261,7 @@ export function GameEdit() {
           </Field>
           <Field label="Opposing team"><input className="input" value={f.opponent} onChange={(e) => set('opponent', e.target.value)} placeholder="Type the other team's name" /></Field>
         </div>
+        <ImagePicker label="Opposing team logo (optional)" hint="If you don't add one, the Bandwagon logo is used." currentPath={currentOppLogo} placeholderSrc="/logo-mark.png" file={oppLogo} onFile={setOppLogo} />
         <Field label="Title" hint="Leave blank to use “Your team vs Opposing team” (flipped for away games).">
           <input className="input" value={f.title} onChange={(e) => set('title', e.target.value)} />
         </Field>

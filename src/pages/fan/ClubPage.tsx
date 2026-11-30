@@ -5,7 +5,7 @@ import { brandVars } from '../../lib/brand'
 import { clubTz } from '../../lib/club'
 import { fmtDate, fmtMonth, fmtTime } from '../../lib/format'
 import { useAuth } from '../../lib/auth'
-import { Crest, Empty, ErrorNote, Spinner, useAsync } from '../../components/ui'
+import { Crest, Empty, ErrorNote, Matchup, Spinner, useAsync } from '../../components/ui'
 
 export default function ClubPage() {
   const { slug } = useParams()
@@ -25,7 +25,7 @@ export default function ClubPage() {
     const [{ data: games }, f] = await Promise.all([
       supabase
         .from('games')
-        .select('id, title, opponent, venue, starts_at, status, competition, is_home')
+        .select('id, title, opponent, opponent_logo_path, venue, starts_at, status, competition, is_home, club_teams(logo_path)')
         .eq('club_id', c.id)
         .neq('status', 'draft')
         .gte('starts_at', new Date(Date.now() - 6 * 3600 * 1000).toISOString())
@@ -93,6 +93,7 @@ export default function ClubPage() {
                       <p className="text-xl font-extrabold leading-none">{fmtDate(g.starts_at, tz, { weekday: undefined, month: undefined })}</p>
                     </div>
                     <div className="min-w-0 flex-1">
+                      {g.opponent && <div className="mb-1"><Matchup teamPath={g.club_teams?.logo_path ?? c.logo_path} teamName={c.name} oppPath={g.opponent_logo_path} oppName={g.opponent} isHome={g.is_home} size={28} /></div>}
                       <p className="truncate font-bold">{g.title}</p>
                       <p className="truncate text-sm text-slate-500">
                         {fmtTime(g.starts_at, tz)}{g.venue ? ` · ${g.venue}` : ''}{g.competition ? ` · ${g.competition}` : ''}

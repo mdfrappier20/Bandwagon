@@ -18,12 +18,14 @@ export function ImagePicker({
   label,
   hint,
   currentPath,
+  placeholderSrc,
   file,
   onFile,
 }: {
   label: string
   hint?: string
   currentPath?: string | null
+  placeholderSrc?: string
   file: File | null
   onFile: (f: File | null) => void
 }) {
@@ -34,7 +36,7 @@ export function ImagePicker({
     setPreview(url)
     return () => URL.revokeObjectURL(url)
   }, [file])
-  const shown = preview ?? publicImage(currentPath)
+  const shown = preview ?? publicImage(currentPath) ?? placeholderSrc ?? null
   return (
     <div>
       <span className="label">{label}</span>

@@ -129,3 +129,19 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
   }, [...deps, tick])
   return { data, error, loading, reload: () => setTick((t) => t + 1) }
 }
+
+/** Home side on the left, away on the right. A missing opposing-team logo shows the Bandwagon logo. */
+export function Matchup({ teamPath, teamName, oppPath, oppName, isHome, size = 36 }: { teamPath?: string | null; teamName: string; oppPath?: string | null; oppName?: string | null; isHome: boolean; size?: number }) {
+  const team = <Crest path={teamPath} name={teamName} size={size} />
+  const url = publicImage(oppPath)
+  const opp = (
+    <img src={url ?? '/logo-mark.png'} alt={oppName ?? 'Opponent'} width={size} height={size} style={{ width: size, height: size }} className={`shrink-0 rounded-full object-contain ${url ? '' : 'bg-slate-100 p-1'}`} />
+  )
+  return (
+    <div className="flex shrink-0 items-center gap-1.5">
+      {isHome ? team : opp}
+      <span className="text-xs font-bold uppercase opacity-60">vs</span>
+      {isHome ? opp : team}
+    </div>
+  )
+}

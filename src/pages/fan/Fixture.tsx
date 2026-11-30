@@ -5,7 +5,7 @@ import { brandVars } from '../../lib/brand'
 import { clubTz, writeBasket } from '../../lib/club'
 import { bookingFeeCents, fmtDate, fmtTime, formatMoney } from '../../lib/format'
 import { useAuth } from '../../lib/auth'
-import { Crest, Empty, ErrorNote, Spinner, useAsync } from '../../components/ui'
+import { Crest, Empty, ErrorNote, Matchup, Spinner, useAsync } from '../../components/ui'
 
 export default function Fixture() {
   const { clubSlug, id } = useParams()
@@ -16,7 +16,7 @@ export default function Fixture() {
   const data = useAsync(async () => {
     const { data: game, error } = await supabase
       .from('games')
-      .select('*, clubs(id, slug, name, logo_path, primary_color, secondary_color, booking_fee_bps, club_settings(timezone, refund_policy))')
+      .select('*, club_teams(logo_path), clubs(id, slug, name, logo_path, primary_color, secondary_color, booking_fee_bps, club_settings(timezone, refund_policy))')
       .eq('id', id)
       .maybeSingle()
     if (error) throw error
@@ -69,10 +69,17 @@ export default function Fixture() {
     <div style={brandVars(club.primary_color, club.secondary_color)}>
       <section className="bg-brand text-onbrand" style={hero ? { backgroundImage: `linear-gradient(rgb(0 0 0 / .4), rgb(0 0 0 / .6)), url(${hero})`, backgroundSize: 'cover' } : undefined}>
         <div className="mx-auto max-w-5xl px-4 py-7">
-          <div className="flex items-center gap-3">
-            <Crest path={club.logo_path} name={club.name} size={52} />
-            <p className="font-semibold opacity-90">{club.name}</p>
-          </div>
+          {game.opponent ? (
+            <div className="flex items-center gap-3">
+              <Matchup teamPath={game.club_teams?.logo_path ?? club.logo_path} teamName={club.name} oppPath={game.opponent_logo_path} oppName={game.opponent} isHome={game.is_home} size={52} />
+              <p className="font-semibold opacity-90">{club.name}</p>
+            </div>
+          ) : (
+            <div className="flex items-center gap-3">
+              <Crest path={club.logo_path} name={club.name} size={52} />
+              <p className="font-semibold opacity-90">{club.name}</p>
+            </div>
+          )}
           <h1 className="mt-3 text-2xl font-extrabold sm:text-3xl">{game.title}</h1>
           <p className="mt-1 text-sm opacity-95">
             {fmtDate(game.starts_at, tz, { weekday: 'long', year: 'numeric' })} · {fmtTime(game.starts_at, tz)}
