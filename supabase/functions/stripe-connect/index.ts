@@ -92,7 +92,7 @@ Deno.serve(async (req) => {
       account,
       use_case: {
         type: 'account_onboarding',
-        account_onboarding: { configurations: ['merchant'], refresh_url: back, return_url: back },
+        account_onboarding: { refresh_url: back, return_url: back },
       },
     })
     return json({ url: link.url })
