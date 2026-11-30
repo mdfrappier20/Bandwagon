@@ -1,7 +1,8 @@
 import { createClient } from '@supabase/supabase-js'
 
-const url = import.meta.env.VITE_SUPABASE_URL as string
-const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string
+// Both values are public by design (safe in the browser), so they double as defaults.
+const url = (import.meta.env.VITE_SUPABASE_URL as string) || 'https://clloiwyeuziqpeqoiqtj.supabase.co'
+const key = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string) || 'sb_publishable_yNmna2C_Wchp5UKcdVgZsg_L2SNF_Y5'
 
 if (!url || !key) {
   // Fail loudly in development instead of showing a blank screen.
