@@ -118,6 +118,9 @@ export function Signup() {
         </Field>
         <ErrorNote error={error} />
         <button className="btn-primary w-full" disabled={busy}>{busy ? 'Creating…' : 'Create account'}</button>
+        <p className="text-center text-xs text-slate-500">
+          By creating an account you agree to our <Link to="/terms" className="underline">Terms</Link> and <Link to="/privacy" className="underline">Privacy Policy</Link>.
+        </p>
         <p className="text-center text-sm">
           Already have an account? <Link className="font-semibold text-brand" to="/login">Sign in</Link>
         </p>

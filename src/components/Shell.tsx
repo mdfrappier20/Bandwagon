@@ -137,6 +137,14 @@ export function FanLayout() {
       <main className="flex-1">
         <Outlet />
       </main>
+      <footer className="border-t border-slate-200 bg-white px-4 py-5 text-xs text-slate-500">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-4 gap-y-1">
+          <span>© {new Date().getFullYear()} Bandwagon Tickets</span>
+          <Link to="/terms" className="underline">Terms</Link>
+          <Link to="/privacy" className="underline">Privacy</Link>
+          <Link to="/refunds" className="underline">Refunds</Link>
+        </div>
+      </footer>
       {!sales && (
         <nav className="safe-bottom fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-200 bg-white sm:hidden" aria-label="Main">
           <NavLink to="/" end className={tab}>Home</NavLink>

@@ -6,6 +6,7 @@ import { useAuth } from './lib/auth'
 import { ConfirmEmail, ForgotPassword, Login, ResetPassword, Signup } from './pages/auth/AuthPages'
 import Home from './pages/fan/Home'
 import Landing from './pages/fan/Landing'
+import { Privacy, Refunds, Terms } from './pages/legal/Legal'
 import ModePicker from './components/ModePicker'
 import ClubPage from './pages/fan/ClubPage'
 import Fixture from './pages/fan/Fixture'
@@ -46,6 +47,9 @@ export default function App() {
         <Route element={<FanLayout />}>
           <Route path="/" element={<Root />} />
           <Route path="/explore" element={<Home />} />
+          <Route path="/terms" element={<Terms />} />
+          <Route path="/privacy" element={<Privacy />} />
+          <Route path="/refunds" element={<Refunds />} />
           <Route path="/club/:slug" element={<ClubPage />} />
           <Route path="/fixture/:clubSlug/:id" element={<Fixture />} />
           <Route path="/checkout" element={<RequireAuth><Checkout /></RequireAuth>} />
