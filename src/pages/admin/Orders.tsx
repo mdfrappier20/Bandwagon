@@ -64,7 +64,7 @@ export function OrdersList() {
               <div className="min-w-0 flex-1 basis-52">
                 <p className="font-bold">#{o.order_number} <span className="badge ml-1">{TYPE_LABEL[o.order_type]}</span>{o.status !== 'paid' && <span className="badge ml-1 bg-amber-100 text-amber-800">{o.status.replace('_', ' ')}</span>}</p>
                 <p className="truncate text-sm text-slate-500">{o.buyer_email ?? '—'} · {fmtDate(o.created_at, tz)} {fmtTime(o.created_at, tz)}</p>
-                <p className="truncate text-sm">{o.games?.title} · {o.order_items.map((i: any) => `${i.quantity}× ${i.description}`).join(', ')}</p>
+                <p className="truncate text-sm">{o.games?.title ? `${o.games.title} · ` : ''}{o.order_items.map((i: any) => `${i.quantity}× ${i.description}`).join(', ')}</p>
               </div>
               <p className="font-extrabold">{formatMoney(o.total_cents)}</p>
             </Link>
@@ -83,11 +83,12 @@ export function OrderDetail() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [qrTicket, setQrTicket] = useState<any>(null)
+  const [cancelMember, setCancelMember] = useState(true)
 
   const d = useAsync(async () => {
     const [o, t, r] = await Promise.all([
       supabase.from('orders').select('*, games(title, starts_at), order_items(*)').eq('id', id).maybeSingle(),
-      supabase.from('tickets').select('id, qr_token, status, holder_name, holder_email, ticket_products(name)').eq('order_id', id).order('created_at'),
+      supabase.from('tickets').select('id, qr_token, status, holder_name, holder_email, ticket_products(name), games(title)').eq('order_id', id).order('created_at'),
       supabase.from('refunds').select('*').eq('order_id', id).order('created_at'),
     ])
     if (o.error) throw o.error
@@ -102,6 +103,8 @@ export function OrderDetail() {
   if (d.error || !d.data?.order) return <div className="page"><ErrorNote error={d.error ?? 'Order not found'} /></div>
   const { order, tickets, refunds } = d.data
   const remaining = order.total_cents - order.refunded_cents
+  const isMembership = order.order_items.some((i: any) => i.item_type === 'membership')
+  const isSeason = order.order_items.some((i: any) => i.item_type === 'season_pass')
 
   async function refund(e: FormEvent) {
     e.preventDefault()
@@ -111,7 +114,7 @@ export function OrderDetail() {
     setBusy(true)
     setError(null)
     try {
-      await callFn('refund-order', { order_id: order.id, amount_cents: cents, reason, void_ticket_ids: voidIds, void_all: cents === remaining })
+      await callFn('refund-order', { order_id: order.id, amount_cents: cents, reason, void_ticket_ids: voidIds, void_all: cents === remaining, cancel_membership: isMembership && cancelMember })
       setVoidIds([])
       d.reload()
     } catch (err: any) {
@@ -127,7 +130,11 @@ export function OrderDetail() {
 
       <div className="card space-y-1 text-sm">
         <p><span className="text-slate-500">Type</span> <strong>{TYPE_LABEL[order.order_type]}</strong> · <span className="badge">{order.status.replace('_', ' ')}</span></p>
-        <p><span className="text-slate-500">Game</span> <strong>{order.games?.title}</strong></p>
+        {order.games?.title ? (
+          <p><span className="text-slate-500">Game</span> <strong>{order.games.title}</strong></p>
+        ) : (
+          <p><span className="text-slate-500">Item</span> <strong>{isMembership ? 'Membership' : isSeason ? 'Season ticket' : 'Order'}</strong></p>
+        )}
         <p><span className="text-slate-500">Customer</span> <strong>{order.buyer_email ?? '—'}</strong></p>
         {order.comp_reason && <p><span className="text-slate-500">Comp reason</span> <strong>{order.comp_reason}</strong></p>}
         {order.payment_note && <p><span className="text-slate-500">Payment note</span> <strong>{order.payment_note}</strong></p>}
@@ -146,16 +153,16 @@ export function OrderDetail() {
         )}
       </div>
 
-      <section className="card space-y-2">
+      {tickets.length > 0 && <section className="card space-y-2">
         <h2 className="h2">Tickets</h2>
         {tickets.map((t: any) => (
           <div key={t.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 p-2">
             <label className="flex min-h-[44px] items-center gap-2 text-sm">
               {remaining > 0 && t.status !== 'void' && (
-                <input type="checkbox" className="h-5 w-5" checked={voidIds.includes(t.id)} onChange={(e) => setVoidIds((l) => (e.target.checked ? [...l, t.id] : l.filter((x) => x !== t.id)))} aria-label={`Cancel ${t.ticket_products?.name} ticket`} />
+                <input type="checkbox" className="h-5 w-5" checked={voidIds.includes(t.id)} onChange={(e) => setVoidIds((l) => (e.target.checked ? [...l, t.id] : l.filter((x) => x !== t.id)))} aria-label={`Cancel ${t.ticket_products?.name ?? t.games?.title ?? ''} ticket`} />
               )}
               <span>
-                <strong>{t.ticket_products?.name}</strong>
+                <strong>{t.ticket_products?.name ?? t.games?.title ?? 'Ticket'}</strong>
                 {t.holder_name && <span className="text-slate-500"> · {t.holder_name}</span>}
                 <span className="badge ml-2">{t.status}</span>
               </span>
@@ -163,7 +170,7 @@ export function OrderDetail() {
             {t.status === 'valid' && <button className="btn-outline min-h-[40px] px-3" onClick={() => setQrTicket(t)}>QR</button>}
           </div>
         ))}
-      </section>
+      </section>}
 
       {remaining > 0 && (
         <form onSubmit={refund} className="card space-y-3">
@@ -171,6 +178,13 @@ export function OrderDetail() {
           <p className="text-sm text-slate-500">
             {order.order_type === 'online' ? "Refunds go back to the fan's card. Bandwagon's fee is refunded in proportion." : 'This records the refund and cancels tickets; return any cash or card payment yourself.'} Tick tickets above to cancel them.
           </p>
+          {isMembership && (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" className="h-5 w-5" checked={cancelMember} onChange={(e) => setCancelMember(e.target.checked)} />
+              Also end this membership now (no more renewals, no member discount)
+            </label>
+          )}
+          {isSeason && <p className="text-sm text-slate-500">A full refund cancels every ticket on this season ticket, including games added later. For a partial refund, tick the tickets to cancel.</p>}
           <Field label="Amount ($)"><input className="input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
           <Field label="Reason"><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
           <ErrorNote error={error} />

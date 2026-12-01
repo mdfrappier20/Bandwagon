@@ -28,7 +28,7 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   try {
     const user = await caller(req)
-    const { order_id, amount_cents, reason, void_ticket_ids, void_all } = await req.json()
+    const { order_id, amount_cents, reason, void_ticket_ids, void_all, cancel_membership } = await req.json()
     const amount = Math.floor(Number(amount_cents))
     if (!order_id || !(amount > 0)) throw new HttpError(400, 'Enter a refund amount.')
 
@@ -39,21 +39,48 @@ Deno.serve(async (req) => {
     if (!member || !['owner', 'admin'].includes(member.role)) throw new HttpError(403, 'Only club admins can refund orders.')
     if (amount > order.total_cents - order.refunded_cents) throw new HttpError(400, 'That is more than is left to refund.')
 
+    const { data: items } = await admin.from('order_items').select('item_type').eq('order_id', order_id)
+    const isMembership = !!items?.some((i: any) => i.item_type === 'membership')
+
     let providerRefundId: string | null = null
+    let subscriptionId: string | null = null
     if (order.order_type === 'online' && order.provider === 'stripe') {
       const key = Deno.env.get('STRIPE_SECRET_KEY')
       if (!key) throw new HttpError(503, 'Payments are not switched on.')
       const { data: billing } = await admin.from('club_billing').select('stripe_account_id').eq('club_id', order.club_id).single()
-      const body = new URLSearchParams({ payment_intent: order.provider_payment_id, amount: String(amount) })
+      const headers = { Authorization: `Bearer ${key}`, 'Stripe-Account': billing!.stripe_account_id }
+      const body = new URLSearchParams({ amount: String(amount) })
+      if (isMembership) {
+        // Membership orders store the Stripe invoice id; find the payment behind it.
+        const ir = await fetch(`https://api.stripe.com/v1/invoices/${order.provider_payment_id}?expand[]=payments`, { headers })
+        const inv = await ir.json()
+        if (!ir.ok) throw new HttpError(502, inv?.error?.message ?? 'Could not find this membership payment in Stripe.')
+        subscriptionId = inv.subscription ?? inv.parent?.subscription_details?.subscription ?? null
+        const paid = inv.payments?.data?.find((x: any) => x.status === 'paid')?.payment
+        const pi = inv.payment_intent ?? paid?.payment_intent
+        const ch = inv.charge ?? paid?.charge
+        if (pi) body.set('payment_intent', pi)
+        else if (ch) body.set('charge', ch)
+        else throw new HttpError(502, 'Could not find the card payment for this membership.')
+      } else {
+        body.set('payment_intent', order.provider_payment_id)
+      }
       if (order.platform_fee_cents > 0) body.set('refund_application_fee', 'true') // Stripe returns the fee in proportion
       const res = await fetch('https://api.stripe.com/v1/refunds', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${key}`, 'Stripe-Account': billing!.stripe_account_id, 'Content-Type': 'application/x-www-form-urlencoded' },
+        headers: { ...headers, 'Content-Type': 'application/x-www-form-urlencoded' },
         body,
       })
       const out = await res.json()
       if (!res.ok) throw new HttpError(502, out?.error?.message ?? 'Stripe could not process the refund.')
       providerRefundId = out.id
+
+      // Optionally end the membership straight away so it doesn't renew or keep its discount.
+      if (isMembership && cancel_membership && subscriptionId) {
+        const cr = await fetch(`https://api.stripe.com/v1/subscriptions/${subscriptionId}`, { method: 'DELETE', headers })
+        if (!cr.ok && cr.status !== 404) console.error('Could not cancel subscription', subscriptionId, await cr.text())
+        await admin.from('memberships').update({ status: 'cancelled', ends_at: new Date().toISOString(), cancel_at_period_end: false }).eq('provider_subscription_id', subscriptionId)
+      }
     }
 
     const { error } = await admin.rpc('record_refund', {
