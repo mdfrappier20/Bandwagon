@@ -90,15 +90,15 @@ export default function ClubPage() {
           </div>
         )}
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-3 px-4 py-5">
-          <div className="flex min-w-0 flex-1 basis-0 items-center gap-3 sm:gap-4">
+          <div className="flex min-w-0 grow-[1000] items-center gap-3 sm:flex-1 sm:grow sm:basis-0 sm:gap-4">
             <Crest path={c.logo_path} name={c.name} size={64} />
             <div className="min-w-0 flex-1">
-              <h1 className="truncate text-xl font-extrabold sm:text-2xl">{c.name}</h1>
+              <h1 className="break-words text-xl font-extrabold sm:truncate sm:text-2xl">{c.name}</h1>
               {c.sport && <p className="text-sm opacity-90">{c.sport}</p>}
             </div>
           </div>
-          {/* Phone: Follow sits beside the name and the links get their own row. Larger screens: links then Follow on one line. */}
-          <button className="btn-accent order-2 shrink-0 sm:order-3" onClick={toggleFollow}>{following ? 'Following' : 'Follow'}</button>
+          {/* Phone: Follow sits beside the name, or takes its own full-width line when the name is too long. The links get their own row. Larger screens: links then Follow on one line. */}
+          <button className="btn-accent order-2 shrink-0 grow sm:order-3 sm:grow-0" onClick={toggleFollow}>{following ? 'Following' : 'Follow'}</button>
           {(website || socials.length > 0) && (
             <div className="order-3 flex w-full flex-wrap items-center gap-1.5 sm:order-2 sm:w-auto sm:gap-2">
               {website && (
