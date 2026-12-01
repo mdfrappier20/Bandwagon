@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { callFn, supabase, publicImage } from '../../lib/supabase'
-import { SOCIALS, parseXPost, safeWebsite, xScreenName } from '../../lib/social'
+import { SOCIALS, parseXTimeline, safeWebsite } from '../../lib/social'
 import { brandVars } from '../../lib/brand'
 import { clubTz } from '../../lib/club'
 import { fmtDate, fmtMonth, fmtTime } from '../../lib/format'
@@ -19,7 +19,7 @@ export default function ClubPage() {
   const club = useAsync(async () => {
     const { data: c, error } = await supabase
       .from('clubs')
-      .select('*, club_settings(timezone, description, contact_email, website_url, address, refund_policy, social_links, youtube_channel_id, x_posts)')
+      .select('*, club_settings(timezone, description, contact_email, website_url, address, refund_policy, social_links, youtube_channel_id, x_timeline_url)')
       .eq('slug', slug)
       .eq('status', 'active')
       .maybeSingle()
@@ -49,12 +49,11 @@ export default function ClubPage() {
   const header = publicImage(c.header_image_path)
   const links: Record<string, string> = (settings?.social_links as Record<string, string>) ?? {}
   const socials = SOCIALS.filter((x) => /^https:\/\//.test(links[x.key] ?? '')).map((x) => ({ ...x, url: links[x.key] }))
-  const xName = xScreenName(links.x)
-  const xPosts = (Array.isArray(settings?.x_posts) ? settings.x_posts : []).map((u: string) => parseXPost(u)).filter(Boolean) as { handle: string; id: string; url: string }[]
+  const xFeed = parseXTimeline(settings?.x_timeline_url ?? '')
   const website = safeWebsite(settings?.website_url)
   const tabs: [string, string][] = [['tickets', 'Tickets']]
   if (settings?.youtube_channel_id) tabs.push(['watch', 'Watch'])
-  if (xPosts.length > 0) tabs.push(['updates', 'Updates'])
+  if (xFeed) tabs.push(['updates', 'Updates'])
   const wanted = params.get('tab') ?? 'tickets'
   const tab = tabs.some(([k]) => k === wanted) ? wanted : 'tickets'
 
@@ -145,7 +144,7 @@ export default function ClubPage() {
       </section>
 
       {tab === 'watch' && <WatchTab clubId={c.id} channelId={settings?.youtube_channel_id} youtubeUrl={links.youtube} />}
-      {tab === 'updates' && xPosts.length > 0 && <UpdatesTab posts={xPosts} screenName={xName} />}
+      {tab === 'updates' && xFeed && <UpdatesTab clubId={c.id} feed={xFeed} />}
       {tab === 'tickets' && (
       <div className="page space-y-6">
         {settings?.description && <p className="text-slate-700">{settings.description}</p>}
@@ -230,7 +229,7 @@ function WatchTab({ clubId, channelId, youtubeUrl }: { clubId: string; channelId
 
 declare global {
   interface Window {
-    twttr?: { widgets?: { createTweet: (id: string, el: HTMLElement, opts?: object) => Promise<HTMLElement | undefined> } }
+    twttr?: { widgets?: { createTimeline: (src: object, el: HTMLElement, opts?: object) => Promise<HTMLElement | undefined> } }
   }
 }
 
@@ -251,48 +250,63 @@ function loadXWidgets() {
   return xScript
 }
 
-/** One embedded X post. If X can't show it (deleted, or blocked), a plain link takes its place. */
-function XPost({ id, url }: { id: string; url: string }) {
+/** The club's X feed, shown with X's own embedded timeline (the same one publish.x.com generates). */
+function UpdatesTab({ clubId, feed }: { clubId: string; feed: { url: string; label: string } }) {
+  const { adminClubs } = useAuth()
+  const isAdmin = adminClubs.some((m) => m.club_id === clubId)
   const box = useRef<HTMLDivElement>(null)
-  const [state, setState] = useState<'loading' | 'ok' | 'failed'>('loading')
+  const [failed, setFailed] = useState(false)
+  const [ready, setReady] = useState(false)
   useEffect(() => {
     let cancelled = false
+    let done = false
+    setFailed(false)
+    setReady(false)
     const el = box.current
     if (!el) return
     el.innerHTML = ''
-    setState('loading')
     loadXWidgets()
-      .then(() => window.twttr!.widgets!.createTweet(id, el, { dnt: true, conversation: 'none', align: 'center' }))
-      .then((node) => !cancelled && setState(node ? 'ok' : 'failed'))
-      .catch(() => !cancelled && setState('failed'))
+      .then(() => window.twttr!.widgets!.createTimeline({ sourceType: 'url', url: feed.url }, el, { height: 720, dnt: true, chrome: 'noscrollbar' }))
+      .then((node) => {
+        done = true
+        if (cancelled) return
+        if (node) setReady(true)
+        else setFailed(true)
+      })
+      .catch(() => !cancelled && setFailed(true))
+    const t = setTimeout(() => {
+      if (!cancelled && !done) setFailed(true)
+    }, 12000)
     return () => {
       cancelled = true
+      clearTimeout(t)
     }
-  }, [id])
-  return (
-    <div>
-      <div ref={box} className="flex justify-center" />
-      {state === 'loading' && <Spinner label="Loading post…" />}
-      {state === 'failed' && (
-        <div className="card text-center">
-          <a href={url} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand">View this post on X</a>
-        </div>
-      )}
-    </div>
-  )
-}
-
-/** The posts a club has chosen to feature, shown with X's own post embeds. */
-function UpdatesTab({ posts, screenName }: { posts: { id: string; url: string }[]; screenName: string | null }) {
+  }, [feed.url])
   return (
     <div className="page space-y-4">
       <div className="flex items-center justify-between gap-3">
         <h2 className="h2">Latest updates</h2>
-        {screenName && <a href={`https://x.com/${screenName}`} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-brand">Follow @{screenName} on X</a>}
+        <a href={feed.url} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-brand">Open on X</a>
       </div>
-      <div className="mx-auto max-w-xl space-y-4">
-        {posts.map((p) => <XPost key={p.id} id={p.id} url={p.url} />)}
-      </div>
+      <div ref={box} className="mx-auto max-w-xl" />
+      {!ready && !failed && <Spinner label="Loading posts…" />}
+      {failed && (
+        <div className="card mx-auto flex max-w-xl flex-col items-center gap-3 py-8 text-center">
+          <SocialIcon name="x" size={28} />
+          <p className="font-bold">Follow {feed.label} on X</p>
+          <p className="text-sm text-slate-500">X is not showing the latest posts here right now, but you can read them on X.</p>
+          <a href={feed.url} target="_blank" rel="noopener noreferrer" className="btn-primary">View posts on X</a>
+          {isAdmin && (
+            <div className="mt-2 w-full rounded-xl bg-slate-50 p-3 text-left text-sm text-slate-600">
+              <p className="font-semibold text-ink">For club admins</p>
+              <p className="mt-1">
+                X controls whether embedded feeds load. To refresh your feed, go to publish.x.com on a computer, paste your profile link, choose
+                Embedded Timeline, copy the code, and paste it under Settings → Social &amp; feeds → X feed.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }
