@@ -27,7 +27,7 @@ export default function ClubPage() {
       .maybeSingle()
     if (error) throw error
     if (!c) return null
-    const [{ data: games }, f, passes, venues] = await Promise.all([
+    const [{ data: games }, f, passes, venues, sponsors] = await Promise.all([
       supabase
         .from('games')
         .select('id, title, opponent, opponent_logo_path, venue, starts_at, status, competition, is_home, club_teams(logo_path)')
@@ -38,16 +38,17 @@ export default function ClubPage() {
       user ? supabase.from('club_follows').select('club_id').eq('club_id', c.id).eq('user_id', user.id).maybeSingle() : Promise.resolve({ data: null }),
       supabase.from('season_passes').select('id, name, price_cents, benefits_html').eq('club_id', c.id).eq('active', true).order('sort_order').order('created_at'),
       supabase.from('club_venues').select('id, name, address, facilities, rules_html').eq('club_id', c.id).order('sort_order').order('created_at'),
+      supabase.from('club_sponsors').select('id, name, logo_path, website_url').eq('club_id', c.id).order('sort_order').order('created_at'),
     ])
     setFollowing(!!f.data)
-    return { club: c, games: games ?? [], passes: passes.data ?? [], venues: venues.data ?? [] }
+    return { club: c, games: games ?? [], passes: passes.data ?? [], venues: venues.data ?? [], sponsors: sponsors.data ?? [] }
   }, [slug, user?.id])
 
   if (club.loading) return <Spinner />
   if (club.error) return <div className="page"><ErrorNote error={club.error} /></div>
   if (!club.data) return <div className="page"><Empty title="Club not found" /></div>
 
-  const { club: c, games, passes, venues } = club.data
+  const { club: c, games, passes, venues, sponsors } = club.data
   const tz = clubTz(c)
   const settings = Array.isArray(c.club_settings) ? c.club_settings[0] : c.club_settings
   const header = publicImage(c.header_image_path)
@@ -191,7 +192,39 @@ export default function ClubPage() {
         )}
       </div>
       )}
+      <SponsorGrid sponsors={sponsors} />
     </div>
+  )
+}
+
+function SponsorGrid({ sponsors }: { sponsors: any[] }) {
+  if (sponsors.length === 0) return null
+  return (
+    <section className="page border-t border-slate-200 pt-6" aria-label="Sponsors">
+      <h2 className="mb-3 text-center text-sm font-bold uppercase tracking-wide text-slate-500">Our sponsors</h2>
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+        {sponsors.map((s) => {
+          const logo = publicImage(s.logo_path)
+          const inner = (
+            <>
+              <div className="flex h-20 w-full items-center justify-center">
+                {logo ? <img src={logo} alt={s.name} className="max-h-20 max-w-full object-contain" loading="lazy" /> : <span className="text-center text-lg font-extrabold">{s.name}</span>}
+              </div>
+              {logo && <span className="mt-2 block w-full truncate text-center text-sm font-semibold text-slate-600">{s.name}</span>}
+            </>
+          )
+          return (
+            <li key={s.id} className="min-w-0">
+              {s.website_url ? (
+                <a href={s.website_url} target="_blank" rel="noopener noreferrer sponsored" className="card block h-full p-3 hover:shadow-md">{inner}</a>
+              ) : (
+                <div className="card h-full p-3">{inner}</div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
 

@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { callFn, supabase, uploadClubImage } from '../../lib/supabase'
+import { callFn, publicImage, supabase, uploadClubImage } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
 import { DEFAULT_TZ, TIME_ZONES, centsToDollars, dollarsToCents, formatMoney } from '../../lib/format'
-import { SOCIALS, normalizeSocial, parseXTimeline, type SocialKey } from '../../lib/social'
+import { SOCIALS, normalizeSocial, parseXTimeline, safeWebsite, type SocialKey } from '../../lib/social'
 import { BrandPreview, ColorField, ImagePicker } from '../../components/Branding'
 import { FACILITIES } from '../../lib/venue'
 import { RichEditor } from '../../components/RichText'
 import { Crest, Empty, ErrorNote, Field, Spinner, Toggle, useAsync } from '../../components/ui'
 
-type Tab = 'details' | 'branding' | 'teams' | 'tickets' | 'season' | 'venues' | 'social' | 'payments' | 'admin'
-const TABS: [Tab, string][] = [['details', 'Club details'], ['branding', 'Branding'], ['teams', 'Teams'], ['tickets', 'Ticket types'], ['season', 'Season tickets'], ['venues', 'Venues'], ['social', 'Social & feeds'], ['payments', 'Payments'], ['admin', 'Admin']]
+type Tab = 'details' | 'branding' | 'teams' | 'tickets' | 'season' | 'venues' | 'sponsors' | 'social' | 'payments' | 'admin'
+const TABS: [Tab, string][] = [['details', 'Club details'], ['branding', 'Branding'], ['teams', 'Teams'], ['tickets', 'Ticket types'], ['season', 'Season tickets'], ['venues', 'Venues'], ['sponsors', 'Sponsors'], ['social', 'Social & feeds'], ['payments', 'Payments'], ['admin', 'Admin']]
 
 export default function Settings() {
   const [params, setParams] = useSearchParams()
@@ -32,6 +32,7 @@ export default function Settings() {
       {tab === 'tickets' && <TicketTypes />}
       {tab === 'season' && <SeasonTickets />}
       {tab === 'venues' && <Venues />}
+      {tab === 'sponsors' && <Sponsors />}
       {tab === 'social' && <SocialTab />}
       {tab === 'payments' && <Payments />}
       {tab === 'admin' && <AdminTab />}
@@ -903,6 +904,92 @@ function Venues() {
       <ErrorNote error={error} />
       {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
       <button className="btn-outline w-full" onClick={() => setRows((l) => [...(l ?? []), { key: `new-${Date.now()}`, name: '', address: '', facilities: [], rules: '' }])}>+ Add venue</button>
+    </div>
+  )
+}
+
+
+/* ---------- Sponsors: logo, name and website, shown at the bottom of every club page tab ---------- */
+
+interface SponsorRow {
+  id?: string
+  key: string
+  name: string
+  website: string
+  logoPath: string | null
+  file: File | null
+}
+
+function Sponsors() {
+  const { activeClub } = useAuth()
+  const clubId = activeClub!.club_id
+  const [rows, setRows] = useState<SponsorRow[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+
+  useEffect(() => {
+    supabase.from('club_sponsors').select('*').eq('club_id', clubId).order('sort_order').order('created_at').then(({ data, error }) => {
+      if (error) return setError(error.message)
+      setRows((data ?? []).map((r: any) => ({ id: r.id, key: r.id, name: r.name, website: r.website_url ?? '', logoPath: r.logo_path, file: null })))
+    })
+  }, [clubId])
+
+  const flash = (m: string) => {
+    setMsg(m)
+    setTimeout(() => setMsg(null), 4000)
+  }
+  const patch = (i: number, p: Partial<SponsorRow>) => setRows((l) => (l ? l.map((x, j) => (j === i ? { ...x, ...p } : x)) : l))
+
+  async function save(i: number) {
+    const r = rows![i]
+    setError(null)
+    if (!r.name.trim()) return setError('Give the sponsor a name.')
+    if (r.website.trim() && !safeWebsite(r.website)) return setError('That website address doesn\'t look right.')
+    try {
+      const logo_path = r.file ? await uploadClubImage(clubId, r.file, 'sponsor') : r.logoPath
+      const row = { club_id: clubId, name: r.name.trim(), logo_path, website_url: safeWebsite(r.website), sort_order: i }
+      const res = r.id
+        ? await supabase.from('club_sponsors').update(row).eq('id', r.id).select('id').single()
+        : await supabase.from('club_sponsors').insert(row).select('id').single()
+      if (res.error) throw res.error
+      patch(i, { id: res.data.id, logoPath: logo_path, file: null })
+      flash(`${row.name} saved.`)
+    } catch (e: any) {
+      setError(e.message ?? 'Could not save.')
+    }
+  }
+
+  async function remove(i: number) {
+    const r = rows![i]
+    if (!r.id) return setRows((l) => l!.filter((_, j) => j !== i))
+    if (!window.confirm(`Remove "${r.name}"?`)) return
+    const { error } = await supabase.from('club_sponsors').delete().eq('id', r.id)
+    if (error) return setError(error.message)
+    setRows((l) => l!.filter((_, j) => j !== i))
+  }
+
+  if (!rows) return error ? <ErrorNote error={error} /> : <Spinner />
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-slate-600">Sponsors show in a grid at the bottom of every section of your club page.</p>
+      {rows.length === 0 && <Empty title="No sponsors yet">Add a sponsor's logo, name and website.</Empty>}
+      {rows.map((r, i) => (
+        <div key={r.key} className="card space-y-3">
+          <ImagePicker label="Sponsor logo" hint="PNG with a transparent background works best. Max 2 MB." currentPath={r.logoPath} file={r.file} onFile={(f) => patch(i, { file: f })} />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Sponsor name"><input className="input" value={r.name} onChange={(e) => patch(i, { name: e.target.value })} /></Field>
+            <Field label="Website"><input className="input" inputMode="url" placeholder="example.com" value={r.website} onChange={(e) => patch(i, { website: e.target.value })} /></Field>
+          </div>
+          <div className="flex items-center justify-end gap-2">
+            <button className="min-h-[40px] px-2 text-sm font-semibold text-red-600" onClick={() => remove(i)}>Delete</button>
+            <button className="btn-primary min-h-[40px]" onClick={() => save(i)}>Save</button>
+          </div>
+        </div>
+      ))}
+      <ErrorNote error={error} />
+      {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
+      <button className="btn-outline w-full" onClick={() => setRows((l) => [...(l ?? []), { key: `new-${Date.now()}`, name: '', website: '', logoPath: null, file: null }])}>+ Add sponsor</button>
     </div>
   )
 }
