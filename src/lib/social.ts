@@ -32,11 +32,8 @@ export function normalizeSocial(key: SocialKey, input: string): string {
   return def.build(handle)
 }
 
-/** Pulls the post code out of an Instagram post, reel or tv link. */
-export function instagramPostCode(input: string): { kind: 'p' | 'reel' | 'tv'; code: string } | null {
-  const m = input.trim().match(/instagram\.com\/(?:[\w.]+\/)?(p|reel|reels|tv)\/([\w-]{5,})/i)
-  if (!m) return null
-  const kind = m[1].toLowerCase() === 'reels' ? 'reel' : (m[1].toLowerCase() as 'p' | 'reel' | 'tv')
-  return { kind, code: m[2] }
+/** The account name from a saved X link, or null. */
+export function xScreenName(url?: string | null): string | null {
+  const m = (url ?? '').match(/^https:\/\/(?:www\.)?(?:x|twitter)\.com\/@?(\w{1,15})(?:[/?#]|$)/i)
+  return m ? m[1] : null
 }
-export const instagramPermalink = (p: { kind: string; code: string }) => `https://www.instagram.com/${p.kind}/${p.code}/`

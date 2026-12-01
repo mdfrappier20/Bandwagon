@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { callFn, supabase, publicImage } from '../../lib/supabase'
-import { SOCIALS, instagramPostCode } from '../../lib/social'
+import { SOCIALS, xScreenName } from '../../lib/social'
 import { brandVars } from '../../lib/brand'
 import { clubTz } from '../../lib/club'
 import { fmtDate, fmtMonth, fmtTime } from '../../lib/format'
@@ -18,7 +18,7 @@ export default function ClubPage() {
   const club = useAsync(async () => {
     const { data: c, error } = await supabase
       .from('clubs')
-      .select('*, club_settings(timezone, description, contact_email, website_url, address, refund_policy, social_links, youtube_channel_id, instagram_posts)')
+      .select('*, club_settings(timezone, description, contact_email, website_url, address, refund_policy, social_links, youtube_channel_id)')
       .eq('slug', slug)
       .eq('status', 'active')
       .maybeSingle()
@@ -48,10 +48,10 @@ export default function ClubPage() {
   const header = publicImage(c.header_image_path)
   const links: Record<string, string> = (settings?.social_links as Record<string, string>) ?? {}
   const socials = SOCIALS.filter((x) => /^https:\/\//.test(links[x.key] ?? '')).map((x) => ({ ...x, url: links[x.key] }))
-  const posts: string[] = (Array.isArray(settings?.instagram_posts) ? settings.instagram_posts : []).filter((u: string) => !!instagramPostCode(u))
+  const xName = xScreenName(links.x)
   const tabs: [string, string][] = [['tickets', 'Tickets']]
   if (settings?.youtube_channel_id) tabs.push(['watch', 'Watch'])
-  if (posts.length > 0) tabs.push(['updates', 'Updates'])
+  if (xName) tabs.push(['updates', 'Updates'])
   const wanted = params.get('tab') ?? 'tickets'
   const tab = tabs.some(([k]) => k === wanted) ? wanted : 'tickets'
 
@@ -117,7 +117,7 @@ export default function ClubPage() {
       </section>
 
       {tab === 'watch' && <WatchTab clubId={c.id} channelId={settings?.youtube_channel_id} youtubeUrl={links.youtube} />}
-      {tab === 'updates' && <UpdatesTab posts={posts} instagramUrl={links.instagram} />}
+      {tab === 'updates' && xName && <UpdatesTab screenName={xName} />}
       {tab === 'tickets' && (
       <div className="page space-y-6">
         {settings?.description && <p className="text-slate-700">{settings.description}</p>}
@@ -199,28 +199,72 @@ function WatchTab({ clubId, channelId, youtubeUrl }: { clubId: string; channelId
   )
 }
 
-function UpdatesTab({ posts, instagramUrl }: { posts: string[]; instagramUrl?: string }) {
+declare global {
+  interface Window {
+    twttr?: { widgets?: { createTimeline: (src: object, el: HTMLElement, opts?: object) => Promise<HTMLElement | undefined> } }
+  }
+}
+
+let xScript: Promise<void> | null = null
+function loadXWidgets() {
+  if (window.twttr?.widgets) return Promise.resolve()
+  xScript ??= new Promise<void>((resolve, reject) => {
+    const el = document.createElement('script')
+    el.src = 'https://platform.twitter.com/widgets.js'
+    el.async = true
+    el.onload = () => resolve()
+    el.onerror = () => {
+      xScript = null
+      reject(new Error('X could not be loaded'))
+    }
+    document.head.appendChild(el)
+  })
+  return xScript
+}
+
+/** The club's latest posts on X, shown with X's own embedded timeline. */
+function UpdatesTab({ screenName }: { screenName: string }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [failed, setFailed] = useState(false)
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    let done = false
+    setFailed(false)
+    setReady(false)
+    const el = box.current
+    if (!el) return
+    el.innerHTML = ''
+    loadXWidgets()
+      .then(() => window.twttr!.widgets!.createTimeline({ sourceType: 'profile', screenName }, el, { height: 720, dnt: true, chrome: 'noscrollbar' }))
+      .then((node) => {
+        done = true
+        if (cancelled) return
+        if (node) setReady(true)
+        else setFailed(true)
+      })
+      .catch(() => !cancelled && setFailed(true))
+    const t = setTimeout(() => {
+      if (!cancelled && !done) setFailed(true)
+    }, 12000)
+    return () => {
+      cancelled = true
+      clearTimeout(t)
+    }
+  }, [screenName])
   return (
     <div className="page space-y-4">
       <div className="flex items-center justify-between gap-3">
         <h2 className="h2">Latest updates</h2>
-        {instagramUrl && <a href={instagramUrl} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-brand">Follow on Instagram</a>}
+        <a href={`https://x.com/${screenName}`} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-brand">Open on X</a>
       </div>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {posts.map((u) => {
-          const p = instagramPostCode(u)!
-          return (
-            <iframe
-              key={u}
-              src={`https://www.instagram.com/${p.kind}/${p.code}/embed/captioned/`}
-              title="Instagram post"
-              loading="lazy"
-              scrolling="no"
-              className="h-[640px] w-full rounded-xl border border-slate-200 bg-white"
-            />
-          )
-        })}
-      </div>
+      <div ref={box} className="mx-auto max-w-xl" />
+      {!ready && !failed && <Spinner label="Loading posts…" />}
+      {failed && (
+        <Empty title="We couldn't load the posts here">
+          <a href={`https://x.com/${screenName}`} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand">See @{screenName} on X</a>
+        </Empty>
+      )}
     </div>
   )
 }
