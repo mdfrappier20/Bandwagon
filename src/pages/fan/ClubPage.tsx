@@ -270,9 +270,12 @@ function UpdatesTab({ screenName }: { screenName: string }) {
       <div ref={box} className="mx-auto max-w-xl" />
       {!ready && !failed && <Spinner label="Loading posts…" />}
       {failed && (
-        <Empty title="We couldn't load the posts here">
-          <a href={`https://x.com/${screenName}`} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand">See @{screenName} on X</a>
-        </Empty>
+        <div className="card mx-auto flex max-w-xl flex-col items-center gap-3 py-8 text-center">
+          <SocialIcon name="x" size={28} />
+          <p className="font-bold">Follow {`@${screenName}`} on X</p>
+          <p className="text-sm text-slate-500">X is not showing the latest posts here right now, but you can read them on X.</p>
+          <a href={`https://x.com/${screenName}`} target="_blank" rel="noopener noreferrer" className="btn-primary">View posts on X</a>
+        </div>
       )}
     </div>
   )
