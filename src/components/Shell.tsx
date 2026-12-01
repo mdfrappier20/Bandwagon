@@ -141,9 +141,11 @@ export function FanLayout() {
       <footer className="border-t border-slate-200 bg-white px-4 py-5 text-xs text-slate-500">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-4 gap-y-1">
           <span>© {new Date().getFullYear()} Bandwagon Tickets</span>
-          <Link to="/terms" className="underline">Terms</Link>
-          <Link to="/privacy" className="underline">Privacy</Link>
-          <Link to="/refunds" className="underline">Refunds</Link>
+          <div className="flex w-full items-center gap-x-4 sm:w-auto">
+            <Link to="/terms" className="underline">Terms</Link>
+            <Link to="/privacy" className="underline">Privacy</Link>
+            <Link to="/refunds" className="underline">Refunds</Link>
+          </div>
         </div>
       </footer>
       {!sales && (
