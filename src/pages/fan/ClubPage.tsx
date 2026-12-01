@@ -7,7 +7,7 @@ import { clubTz } from '../../lib/club'
 import { fmtDate, fmtMonth, fmtTime, formatMoney } from '../../lib/format'
 import { useAuth } from '../../lib/auth'
 import { SocialIcon } from '../../components/SocialIcon'
-import { RichView } from '../../components/RichText'
+import { RichView, isBlankRich } from '../../components/RichText'
 import { Crest, Empty, ErrorNote, Matchup, Modal, Spinner, useAsync } from '../../components/ui'
 
 export default function ClubPage() {
@@ -334,7 +334,16 @@ function SeasonTab({ clubName, onSale, passes, contactEmail, website }: { clubNa
               <h3 className="text-lg font-extrabold">{p.name}</h3>
               <p className="text-2xl font-extrabold text-brand">{formatMoney(p.price_cents)}</p>
             </div>
-            <RichView html={p.benefits_html} className="text-[15px] text-slate-700" />
+            {!isBlankRich(p.benefits_html) && (
+              <details className="group border-t border-slate-200 pt-3">
+                <summary className="flex min-h-[40px] cursor-pointer list-none items-center justify-between text-sm font-semibold text-brand [&::-webkit-details-marker]:hidden">
+                  <span className="group-open:hidden">View benefits</span>
+                  <span className="hidden group-open:inline">Hide benefits</span>
+                  <span aria-hidden className="text-lg leading-none transition-transform group-open:rotate-180">⌄</span>
+                </summary>
+                <RichView html={p.benefits_html} className="mt-2 text-[15px] text-slate-700" />
+              </details>
+            )}
           </div>
         ))}
       </div>
