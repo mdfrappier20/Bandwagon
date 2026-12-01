@@ -117,7 +117,7 @@ export default function CreateClub() {
         </div>
         <BrandPreview primary={f.primary} secondary={f.secondary} name={f.name} />
         <ImagePicker label="Club logo / crest" hint="PNG with a transparent background works best. Max 2 MB." file={crest} onFile={setCrest} />
-        <ImagePicker label="Club page banner (optional)" hint="1200 × 675 px (16:9), under 2 MB." file={header} onFile={setHeader} />
+        <ImagePicker label="Club page banner (optional)" hint="1200 × 400 px (3:1), under 2 MB." file={header} onFile={setHeader} />
       </section>
 
       <section className="card space-y-3">

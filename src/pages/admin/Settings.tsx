@@ -159,7 +159,7 @@ function Branding() {
       </div>
       <BrandPreview primary={primary} secondary={secondary} name={data.club.name} />
       <ImagePicker label="Club logo / crest" currentPath={data.club.logo_path} file={crest} onFile={setCrest} hint="PNG with a transparent background works best." />
-      <ImagePicker label="Club page banner" wide currentPath={data.club.header_image_path} file={header} onFile={setHeader} hint="1200 × 675 px (16:9), JPG, PNG or WebP under 2 MB. Design it with the club name and logo in mind: the whole banner is shown on your club page, uncropped." />
+      <ImagePicker label="Club page banner" wide currentPath={data.club.header_image_path} file={header} onFile={setHeader} hint="1200 × 400 px (3:1), JPG, PNG or WebP under 2 MB. Design it with the club name and logo in mind: the whole banner is shown on your club page, uncropped." />
       <ErrorNote error={error} />
       {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
       <button className="btn-primary" onClick={save}>Save branding</button>

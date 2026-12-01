@@ -84,9 +84,9 @@ export default function ClubPage() {
     <div style={brandVars(c.primary_color, c.secondary_color)}>
       <section className="w-full min-w-0 overflow-x-clip bg-brand text-onbrand">
         {header && (
-          // Banners are designed at 1200 × 675 (16:9) and shown whole, never cropped.
+          // Banners are designed at 1200 × 400 (3:1) and shown whole, never cropped.
           <div className="mx-auto max-w-5xl sm:px-4 sm:pt-4">
-            <img src={header} alt="" className="aspect-video w-full object-cover sm:rounded-2xl" />
+            <img src={header} alt="" className="aspect-[3/1] w-full object-cover sm:rounded-2xl" />
           </div>
         )}
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-3 px-4 py-5">
