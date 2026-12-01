@@ -84,7 +84,7 @@ export default function ClubPage() {
   return (
     // Every club page is branded with that club's own colours.
     <div style={brandVars(c.primary_color, c.secondary_color)}>
-      <section className="bg-brand text-onbrand">
+      <section className="w-full min-w-0 overflow-x-clip bg-brand text-onbrand">
         {header && (
           // Banners are designed at 1200 × 675 (16:9) and shown whole, never cropped.
           <div className="mx-auto max-w-5xl sm:px-4 sm:pt-4">
@@ -134,14 +134,14 @@ export default function ClubPage() {
           )}
         </div>
         {tabs.length > 1 && (
-          <nav className="mx-auto flex max-w-5xl gap-1 px-4" aria-label="Club page sections" role="tablist">
+          <nav className="mx-auto flex w-full max-w-5xl gap-1 overflow-x-auto px-2 sm:px-4 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Club page sections" role="tablist">
             {tabs.map(([k, label]) => (
               <button
                 key={k}
                 role="tab"
                 aria-selected={tab === k}
                 onClick={() => setParams(k === 'tickets' ? {} : { tab: k }, { replace: true })}
-                className={`min-h-[44px] rounded-t-xl px-4 text-sm font-bold ${tab === k ? 'bg-slate-50 text-ink' : 'hover:bg-white/10'}`}
+                className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-t-xl px-3 text-sm font-bold sm:px-4 ${tab === k ? 'bg-slate-50 text-ink' : 'hover:bg-white/10'}`}
               >
                 {label}
               </button>
