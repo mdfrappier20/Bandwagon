@@ -32,6 +32,10 @@ interface AuthState {
   availableModes: Mode[]
   mode: Mode | null
   setMode: (m: Mode) => void
+  pickerOpen: boolean
+  openPicker: () => void
+  /** Closes the "where to?" popup and remembers that it was shown for this browser session. */
+  closePicker: () => void
   activeClub: Membership | null
   setActiveClubId: (id: string) => void
   refresh: () => Promise<void>
@@ -50,6 +54,14 @@ const read = (k: string) => {
     return null
   }
 }
+const PICKED = 'bw_picked'
+export const pickerSeen = () => {
+  try {
+    return sessionStorage.getItem(PICKED) === '1'
+  } catch {
+    return false
+  }
+}
 const write = (k: string, v: string) => {
   try {
     localStorage.setItem(k, v)
@@ -66,6 +78,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false)
   const [mode, setModeState] = useState<Mode | null>(read('bw_mode') as Mode | null)
   const [activeClubId, setActiveClubIdState] = useState<string | null>(read('bw_club'))
+
+  const [pickerOpen, setPickerOpen] = useState(false)
 
   const user = session?.user ?? null
 
@@ -136,6 +150,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setModeState(m)
       write('bw_mode', m)
     },
+    pickerOpen,
+    openPicker: () => setPickerOpen(true),
+    closePicker: () => {
+      setPickerOpen(false)
+      try {
+        sessionStorage.setItem(PICKED, '1')
+      } catch {
+        /* ignore */
+      }
+    },
     activeClub,
     setActiveClubId: (id) => {
       setActiveClubIdState(id)
@@ -145,6 +169,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signOut: async () => {
       await supabase.auth.signOut()
       setModeState(null)
+      setPickerOpen(false)
+      try {
+        sessionStorage.removeItem(PICKED)
+      } catch {
+        /* ignore */
+      }
       try {
         localStorage.removeItem('bw_mode')
       } catch {
@@ -162,10 +192,7 @@ export function useAuth(): AuthState {
   return v
 }
 
-/** Where a user should land right after signing in. */
-export function defaultLanding(a: Pick<AuthState, 'adminClubs' | 'memberships' | 'isPlatformAdmin' | 'mode' | 'availableModes'>): string {
-  const hasChoice = a.adminClubs.length > 0 || a.isPlatformAdmin
-  if (!hasChoice) return a.memberships.length ? MODE_HOME.scan : MODE_HOME.fan // scanner-only staff go straight to /scan
-  if (a.mode && a.availableModes.includes(a.mode)) return MODE_HOME[a.mode]
-  return '/choose'
+/** Where a user lands right after signing in: Home, where the "where to?" popup appears if they have more than one view. */
+export function defaultLanding(_a?: unknown): string {
+  return '/'
 }

@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { clubTz } from '../../lib/club'
 import { fmtDate, fmtTime } from '../../lib/format'
@@ -31,6 +31,13 @@ export default function Home() {
     if (error) throw error
     return data ?? []
   }, [])
+
+  // Support links like /explore#clubs once the lists have loaded.
+  const { hash } = useLocation()
+  useEffect(() => {
+    if (!hash || clubs.loading) return
+    document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [hash, clubs.loading])
 
   const needle = q.trim().toLowerCase()
   const visibleClubs = (clubs.data ?? []).filter((c: any) => !needle || c.name.toLowerCase().includes(needle))
@@ -78,7 +85,7 @@ export default function Home() {
           )}
         </section>
 
-        <section>
+        <section id="clubs" className="scroll-mt-4">
           <h2 className="h2 mb-3">Clubs</h2>
           {clubs.loading ? <Spinner /> : clubs.error ? <ErrorNote error={clubs.error} /> : visibleClubs.length === 0 ? (
             <Empty title="No clubs found" />

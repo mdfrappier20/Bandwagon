@@ -2,8 +2,11 @@ import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AdminLayout, FanLayout, HQLayout, RequireAuth, RequireMode, ScanLayout } from './components/Shell'
 import { Spinner } from './components/ui'
-import { Choose, ConfirmEmail, ForgotPassword, Login, ResetPassword, Signup } from './pages/auth/AuthPages'
+import { useAuth } from './lib/auth'
+import { ConfirmEmail, ForgotPassword, Login, ResetPassword, Signup } from './pages/auth/AuthPages'
 import Home from './pages/fan/Home'
+import Landing from './pages/fan/Landing'
+import ModePicker from './components/ModePicker'
 import ClubPage from './pages/fan/ClubPage'
 import Fixture from './pages/fan/Fixture'
 import { Checkout, CheckoutSuccess } from './pages/fan/Checkout'
@@ -21,19 +24,28 @@ import { HQAdmins, HQRevenue } from './pages/hq/HQOther'
 // The camera scanner is only loaded for staff.
 const Scan = lazy(() => import('./pages/scan/Scan'))
 
+/** Visitors get the sales page; signed-in people get the games and clubs feed. */
+function Root() {
+  const { user, loading } = useAuth()
+  if (loading) return <Spinner />
+  return user ? <Home /> : <Landing />
+}
+
 export default function App() {
   return (
     <Suspense fallback={<Spinner />}>
+      <ModePicker />
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
-        <Route path="/choose" element={<Choose />} />
+        <Route path="/choose" element={<Navigate to="/?switch=1" replace />} />
         <Route path="/auth/confirm" element={<ConfirmEmail />} />
 
         <Route element={<FanLayout />}>
-          <Route path="/" element={<Home />} />
+          <Route path="/" element={<Root />} />
+          <Route path="/explore" element={<Home />} />
           <Route path="/club/:slug" element={<ClubPage />} />
           <Route path="/fixture/:clubSlug/:id" element={<Fixture />} />
           <Route path="/checkout" element={<RequireAuth><Checkout /></RequireAuth>} />

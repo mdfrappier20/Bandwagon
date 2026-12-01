@@ -105,19 +105,31 @@ function Brand({ to = '/' }: { to?: string }) {
 /* ---------- Fan layout ---------- */
 
 export function FanLayout() {
-  const { user } = useAuth()
+  const { user, loading } = useAuth()
+  const { pathname } = useLocation()
+  // Visitors on the sales page get a simpler header and no app tab bar.
+  const sales = !loading && !user && pathname === '/'
   const link = ({ isActive }: { isActive: boolean }) =>
     `rounded-lg px-3 py-2 text-sm font-semibold ${isActive ? 'bg-white/20' : 'hover:bg-white/10'}`
   const tab = ({ isActive }: { isActive: boolean }) =>
     `flex min-h-[56px] flex-1 flex-col items-center justify-center text-xs font-semibold ${isActive ? 'text-brand' : 'text-slate-500'}`
   return (
-    <div className="flex min-h-screen flex-col pb-16 sm:pb-0">
+    <div className={`flex min-h-screen flex-col ${sales ? '' : 'pb-16 sm:pb-0'}`}>
       <header className="safe-top bg-[#0C336A] text-white">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
           <Brand />
           <nav className="hidden items-center gap-1 sm:flex">
-            <NavLink to="/" end className={link}>Home</NavLink>
-            <NavLink to="/wallet" className={link}>My tickets</NavLink>
+            {sales ? (
+              <>
+                <NavLink to="/explore" className={link}>Browse events</NavLink>
+                <NavLink to="/signup?next=/create-club" className={link}>For clubs</NavLink>
+              </>
+            ) : (
+              <>
+                <NavLink to="/" end className={link}>Home</NavLink>
+                <NavLink to="/wallet" className={link}>My tickets</NavLink>
+              </>
+            )}
           </nav>
           <AccountMenu />
         </div>
@@ -125,11 +137,13 @@ export function FanLayout() {
       <main className="flex-1">
         <Outlet />
       </main>
-      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-200 bg-white sm:hidden" aria-label="Main">
-        <NavLink to="/" end className={tab}>Home</NavLink>
-        <NavLink to="/wallet" className={tab}>Tickets</NavLink>
-        <NavLink to={user ? '/account' : '/login'} className={tab}>Account</NavLink>
-      </nav>
+      {!sales && (
+        <nav className="safe-bottom fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-200 bg-white sm:hidden" aria-label="Main">
+          <NavLink to="/" end className={tab}>Home</NavLink>
+          <NavLink to="/wallet" className={tab}>Tickets</NavLink>
+          <NavLink to={user ? '/account' : '/login'} className={tab}>Account</NavLink>
+        </nav>
+      )}
     </div>
   )
 }

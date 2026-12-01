@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
-import { MODE_HOME, MODE_LABEL, defaultLanding, useAuth } from '../../lib/auth'
+import { defaultLanding, useAuth } from '../../lib/auth'
 import { ErrorNote, Field, Spinner } from '../../components/ui'
 
 function Frame({ title, children }: { title: string; children: ReactNode }) {
@@ -39,7 +39,7 @@ export function Login() {
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     setBusy(false)
     if (error) return setError(error.message)
-    nav(next ?? '/choose', { replace: true })
+    nav(next ?? '/', { replace: true })
   }
 
   return (
@@ -163,7 +163,7 @@ export function ResetPassword() {
     if (password.length < 8) return setError('Use at least 8 characters.')
     const { error } = await supabase.auth.updateUser({ password })
     if (error) setError(error.message)
-    else nav('/choose', { replace: true })
+    else nav('/', { replace: true })
   }
   return (
     <Frame title="Choose a new password">
@@ -174,41 +174,6 @@ export function ResetPassword() {
         <ErrorNote error={error} />
         <button className="btn-primary w-full">Save password</button>
       </form>
-    </Frame>
-  )
-}
-
-/** After login: club admins pick Fan view or Club admin. Everyone else is sent straight to their area. */
-export function Choose() {
-  const auth = useAuth()
-  const nav = useNavigate()
-  const [params] = useSearchParams()
-  const forced = params.get('switch') === '1'
-  if (auth.loading) return <Spinner />
-  if (!auth.user) return <Navigate to="/login" replace />
-
-  const landing = defaultLanding(auth)
-  if (!forced && landing !== '/choose') return <Navigate to={landing} replace />
-
-  return (
-    <Frame title="Where to?">
-      <div className="space-y-3">
-        {auth.availableModes
-          .filter((m) => m !== 'scan' || auth.adminClubs.length === 0)
-          .map((m) => (
-            <button
-              key={m}
-              className="btn-outline w-full justify-start py-4 text-base"
-              onClick={() => {
-                auth.setMode(m)
-                nav(MODE_HOME[m])
-              }}
-            >
-              {MODE_LABEL[m]}
-            </button>
-          ))}
-        <p className="pt-1 text-center text-xs text-slate-500">You can switch any time from the account menu.</p>
-      </div>
     </Frame>
   )
 }
