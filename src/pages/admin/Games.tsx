@@ -191,6 +191,8 @@ export function GameEdit() {
   const [oppLogo, setOppLogo] = useState<File | null>(null)
   const [currentOppLogo, setCurrentOppLogo] = useState<string | null>(null)
   const [teams, setTeams] = useState<{ id: string; name: string }[]>([])
+  const [venues, setVenues] = useState<{ id: string; name: string }[]>([])
+  const [otherVenue, setOtherVenue] = useState(false)
 
   const [tz, setTz] = useState(DEFAULT_TZ)
   const [f, setF] = useState({ team_id: '', title: '', opponent: '', competition: '', is_home: true, venue: '', starts: '', description: '', status: 'draft' })
@@ -207,6 +209,8 @@ export function GameEdit() {
       setTz(zone)
       const t = await supabase.from('club_teams').select('id, name').eq('club_id', clubId).eq('active', true).order('sort_order').order('name')
       setTeams(t.data ?? [])
+      const v = await supabase.from('club_venues').select('id, name').eq('club_id', clubId).order('sort_order').order('created_at')
+      setVenues(v.data ?? [])
       if (isNew) return
       const [g, p] = await Promise.all([
         supabase.from('games').select('*').eq('id', id).eq('club_id', clubId).maybeSingle(),
@@ -337,7 +341,32 @@ export function GameEdit() {
             <input className="input" type="datetime-local" required value={f.starts} onChange={(e) => set('starts', e.target.value)} />
           </Field>
           <Field label="Competition"><input className="input" value={f.competition} onChange={(e) => set('competition', e.target.value)} /></Field>
-          <Field label="Venue"><input className="input" value={f.venue} onChange={(e) => set('venue', e.target.value)} /></Field>
+          {venues.length === 0 ? (
+            <Field label="Venue"><input className="input" value={f.venue} onChange={(e) => set('venue', e.target.value)} /></Field>
+          ) : (
+            <Field label="Venue" hint="Pick one of your venues, or choose another venue for away games or one-offs.">
+              <select
+                className="input"
+                value={otherVenue || (f.venue !== '' && !venues.some((v) => v.name === f.venue)) ? '__other__' : f.venue}
+                onChange={(e) => {
+                  if (e.target.value === '__other__') {
+                    setOtherVenue(true)
+                    set('venue', '')
+                  } else {
+                    setOtherVenue(false)
+                    set('venue', e.target.value)
+                  }
+                }}
+              >
+                <option value="">No venue</option>
+                {venues.map((v) => <option key={v.id} value={v.name}>{v.name}</option>)}
+                <option value="__other__">Another venue…</option>
+              </select>
+              {(otherVenue || (f.venue !== '' && !venues.some((v) => v.name === f.venue))) && (
+                <input className="input mt-2" placeholder="Venue name" value={f.venue} onChange={(e) => set('venue', e.target.value)} />
+              )}
+            </Field>
+          )}
         </div>
         <Field label="Description">
           <textarea className="input min-h-[96px] py-2" value={f.description} onChange={(e) => set('description', e.target.value)} />
