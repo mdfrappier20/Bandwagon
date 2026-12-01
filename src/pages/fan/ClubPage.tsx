@@ -95,13 +95,13 @@ export default function ClubPage() {
           {/* Phone: Follow sits beside the name and the links get their own row. Larger screens: links then Follow on one line. */}
           <button className="btn-accent order-2 shrink-0 sm:order-3" onClick={toggleFollow}>{following ? 'Following' : 'Follow'}</button>
           {(website || socials.length > 0) && (
-            <div className="order-3 flex w-full flex-wrap items-center gap-2 sm:order-2 sm:w-auto">
+            <div className="order-3 flex w-full flex-wrap items-center gap-1.5 sm:order-2 sm:w-auto sm:gap-2">
               {website && (
                 <a
                   href={website}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex h-11 items-center rounded-full border border-white/40 px-4 text-sm font-semibold hover:bg-white/10"
+                  className="inline-flex h-10 items-center rounded-full border border-white/40 px-3.5 text-sm font-semibold hover:bg-white/10 sm:h-11 sm:px-4"
                 >
                   Website
                 </a>
@@ -114,7 +114,7 @@ export default function ClubPage() {
                   rel="noopener noreferrer"
                   aria-label={`${c.name} on ${x.label}`}
                   title={x.label}
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/40 hover:bg-white/10"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/40 hover:bg-white/10 sm:h-11 sm:w-11"
                 >
                   <SocialIcon name={x.key} />
                 </a>
@@ -155,7 +155,7 @@ export default function ClubPage() {
                 {list.map((g: any) => (
                   <div key={g.id} className="card flex items-center gap-3">
                     <div className="w-14 shrink-0 rounded-xl bg-brand py-2 text-center text-onbrand">
-                      <p className="text-xs font-semibold uppercase">{fmtDate(g.starts_at, tz, { weekday: undefined, month: 'short' })}</p>
+                      <p className="text-xs font-semibold uppercase">{fmtDate(g.starts_at, tz, { weekday: undefined, day: undefined, month: 'short' })}</p>
                       <p className="text-xl font-extrabold leading-none">{fmtDate(g.starts_at, tz, { weekday: undefined, month: undefined })}</p>
                     </div>
                     <div className="min-w-0 flex-1">
