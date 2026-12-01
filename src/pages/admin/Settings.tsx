@@ -767,6 +767,7 @@ interface MemberRow {
   name: string
   price: string
   benefits: string
+  discount: string
   active: boolean
 }
 
@@ -793,6 +794,7 @@ function Memberships() {
           name: r.name,
           price: centsToDollars(r.price_cents),
           benefits: r.benefits_html ?? '',
+          discount: String(r.ticket_discount_percent ?? 0),
           active: r.active,
         })),
       )
@@ -817,10 +819,13 @@ function Memberships() {
     const r = rows![i]
     setError(null)
     if (!r.name.trim()) return setError('Give the membership a name.')
+    const disc = Math.round(Number(r.discount || 0))
+    if (!(disc >= 0 && disc <= 100)) return setError('The ticket discount must be between 0 and 100.')
     const row = {
       club_id: clubId,
       name: r.name.trim(),
       price_cents: dollarsToCents(r.price),
+      ticket_discount_percent: disc,
       benefits_html: r.benefits || null,
       active: r.active,
       sort_order: i,
@@ -867,6 +872,7 @@ function Memberships() {
             <Field label="Name"><input className="input" value={r.name} onChange={(e) => patch(i, { name: e.target.value })} /></Field>
             <Field label="Price per year ($)"><input className="input" inputMode="decimal" value={r.price} onChange={(e) => patch(i, { price: e.target.value })} /></Field>
           </div>
+          <Field label="Single-game ticket discount for members (%)"><input className="input" inputMode="numeric" placeholder="0" value={r.discount} onChange={(e) => patch(i, { discount: e.target.value.replace(/[^0-9]/g, '') })} /></Field>
           <RichEditor label="Benefits" value={r.benefits} onChange={(html) => patch(i, { benefits: html })} />
           <div className="flex items-center justify-between gap-3">
             <label className="flex items-center gap-2 text-sm">Show on club page <Toggle label={`${r.name || 'Membership'} shown`} checked={r.active} onChange={(v) => patch(i, { active: v })} /></label>
@@ -880,7 +886,7 @@ function Memberships() {
 
       <ErrorNote error={error} />
       {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
-      <button className="btn-outline w-full" onClick={() => setRows((l) => [...(l ?? []), { key: `new-${Date.now()}`, name: '', price: '0.00', benefits: '', active: true }])}>+ Add membership</button>
+      <button className="btn-outline w-full" onClick={() => setRows((l) => [...(l ?? []), { key: `new-${Date.now()}`, name: '', price: '0.00', benefits: '', discount: '0', active: true }])}>+ Add membership</button>
     </div>
   )
 }

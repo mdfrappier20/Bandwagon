@@ -4,6 +4,18 @@ const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE
 const enc = new TextEncoder()
 
 // Emails the tickets for an order. Never blocks or fails the order itself.
+async function sendMembershipEmail(orderId: string) {
+  try {
+    await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/send-membership-email`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ order_id: orderId }),
+    })
+  } catch (e) {
+    console.error('membership email request failed', e)
+  }
+}
+
 async function sendTicketEmail(orderId: string) {
   try {
     await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/send-ticket-email`, {
@@ -58,6 +70,10 @@ async function syncMembership(account: string | undefined, subId: string, invoic
     },
   })
   if (error) throw new Error(`apply_membership_event failed: ${error.message}`)
+  if (invoiceId) {
+    const { data: o } = await admin.from('orders').select('id').eq('provider', 'stripe').eq('provider_payment_id', invoiceId).maybeSingle()
+    if (o?.id) await sendMembershipEmail(o.id)
+  }
 }
 
 async function verifySignature(payload: string, header: string, secret: string): Promise<boolean> {

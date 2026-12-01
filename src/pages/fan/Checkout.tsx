@@ -17,25 +17,31 @@ export function Checkout() {
     if (!basket) return null
     const { data: game } = await supabase
       .from('games')
-      .select('id, title, starts_at, venue, clubs(name, slug, primary_color, secondary_color, booking_fee_bps, club_settings(timezone))')
+      .select('id, title, starts_at, venue, club_id, clubs(name, slug, primary_color, secondary_color, booking_fee_bps, club_settings(timezone))')
       .eq('id', basket.gameId)
       .maybeSingle()
     const { data: products } = await supabase
       .from('ticket_products')
       .select('id, name, price_cents')
       .in('id', basket.lines.map((l) => l.productId))
-    return game ? { game, products: products ?? [] } : null
+    let pct = 0
+    if (game) {
+      const { data: d } = await supabase.rpc('my_member_discount', { p_club: game.club_id })
+      pct = Math.min(100, Math.max(0, Number(d) || 0))
+    }
+    return game ? { game, products: products ?? [], pct } : null
   }, [])
 
   if (!basket) return <div className="page"><Empty title="Your basket is empty"><Link className="font-semibold text-brand" to="/">Find a game</Link></Empty></div>
   if (data.loading) return <Spinner />
   if (!data.data) return <div className="page"><Empty title="That game is no longer available" /></div>
 
-  const { game, products } = data.data
+  const { game, products, pct } = data.data
+  const unitOf = (cents: number) => Math.round((cents * (100 - pct)) / 100)
   const club: any = game.clubs
   const tz = clubTz(club)
   const lines = basket.lines.map((l) => ({ ...l, product: products.find((p: any) => p.id === l.productId) })).filter((l) => l.product)
-  const subtotal = lines.reduce((s, l) => s + l.qty * l.product!.price_cents, 0)
+  const subtotal = lines.reduce((s, l) => s + l.qty * unitOf(l.product!.price_cents), 0)
   const fee = bookingFeeCents(subtotal, club.booking_fee_bps ?? 0)
 
   async function pay() {
@@ -66,9 +72,12 @@ export function Checkout() {
           {lines.map((l) => (
             <li key={l.productId} className="flex justify-between py-2 text-sm">
               <span>{l.qty} × {l.product!.name}</span>
-              <span className="font-semibold">{formatMoney(l.qty * l.product!.price_cents)}</span>
+              <span className="font-semibold">{formatMoney(l.qty * unitOf(l.product!.price_cents))}</span>
             </li>
           ))}
+          {pct > 0 && (
+            <li className="py-2 text-sm font-semibold text-green-700">Member discount applied: {pct}% off</li>
+          )}
           {fee > 0 && (
             <li className="flex justify-between py-2 text-sm text-slate-600">
               <span>Booking fee ({(club.booking_fee_bps / 100).toFixed(0)}%)</span>

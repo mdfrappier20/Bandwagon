@@ -203,6 +203,7 @@ export function AdminLayout() {
           <NavLink to="/admin" end className={link}>Dashboard</NavLink>
           <NavLink to="/admin/games" className={link}>Games</NavLink>
           <NavLink to="/admin/orders" className={link}>Orders</NavLink>
+          <NavLink to="/admin/members" className={link}>Members</NavLink>
           <NavLink to="/admin/settings" className={link}>Settings</NavLink>
         </div>
       </nav>

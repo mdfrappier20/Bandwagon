@@ -99,6 +99,16 @@ Deno.serve(async (req) => {
       .in('id', [...wanted.keys()])
     if (!products || products.length !== wanted.size) throw new HttpError(400, 'Some tickets are no longer available.')
 
+    // Members get their plan's ticket discount on single-game tickets.
+    const { data: mem } = await admin
+      .from('memberships')
+      .select('membership_plans(ticket_discount_percent)')
+      .eq('club_id', game.club_id)
+      .eq('user_id', user.id)
+      .eq('status', 'active')
+      .or(`ends_at.is.null,ends_at.gt.${new Date().toISOString()}`)
+    const pct = Math.min(100, Math.max(0, ...(mem ?? []).map((r: any) => (Array.isArray(r.membership_plans) ? r.membership_plans[0] : r.membership_plans)?.ticket_discount_percent ?? 0)))
+
     const now = Date.now()
     for (const p of products) {
       const qty = wanted.get(p.id)!
@@ -106,8 +116,9 @@ Deno.serve(async (req) => {
         throw new HttpError(400, `${p.name} isn't on sale right now.`)
       if (qty > p.max_per_order) throw new HttpError(400, `You can buy up to ${p.max_per_order} ${p.name} tickets per order.`)
       if (p.quantity != null && p.sold_count + qty > p.quantity) throw new HttpError(400, `Only ${Math.max(p.quantity - p.sold_count, 0)} ${p.name} tickets left.`)
-      subtotal += qty * p.price_cents
-      items.push({ id: p.id, name: p.name, qty, price: p.price_cents })
+      const unit = Math.round((p.price_cents * (100 - pct)) / 100)
+      subtotal += qty * unit
+      items.push({ id: p.id, name: p.name, qty, price: unit })
     }
     }
     if (subtotal <= 0) throw new HttpError(400, 'Nothing to pay for this order.')

@@ -39,7 +39,7 @@ export default function ClubPage() {
       supabase.from('season_passes').select('id, name, price_cents, benefits_html').eq('club_id', c.id).eq('active', true).order('sort_order').order('created_at'),
       supabase.from('club_venues').select('id, name, address, facilities, rules_html').eq('club_id', c.id).order('sort_order').order('created_at'),
       supabase.from('club_sponsors').select('id, name, logo_path, website_url').eq('club_id', c.id).order('sort_order').order('created_at'),
-      supabase.from('membership_plans').select('id, name, price_cents, benefits_html').eq('club_id', c.id).eq('active', true).order('sort_order').order('created_at'),
+      supabase.from('membership_plans').select('id, name, price_cents, benefits_html, ticket_discount_percent').eq('club_id', c.id).eq('active', true).order('sort_order').order('created_at'),
       user ? supabase.from('memberships').select('id, plan_id, status, ends_at, cancel_at_period_end').eq('club_id', c.id).eq('user_id', user.id).in('status', ['active', 'past_due']) : Promise.resolve({ data: [] as any[] }),
     ])
     setFollowing(!!f.data)
@@ -382,6 +382,7 @@ function MembershipsTab({ clubName, clubSlug, tz, onSale, plans, mine, onChanged
                 <p className="text-2xl font-extrabold text-brand">
                   {formatMoney(p.price_cents)} <span className="text-base font-semibold text-slate-500">/ year</span>
                 </p>
+                {p.ticket_discount_percent > 0 && <p className="mt-1 text-sm font-semibold text-green-700">{p.ticket_discount_percent}% off single-game tickets</p>}
               </div>
               {own ? (
                 <div className="space-y-2 rounded-xl bg-slate-50 p-3 text-sm">
