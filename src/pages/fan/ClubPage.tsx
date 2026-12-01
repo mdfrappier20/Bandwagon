@@ -200,7 +200,7 @@ export default function ClubPage() {
 function SponsorGrid({ sponsors }: { sponsors: any[] }) {
   if (sponsors.length === 0) return null
   return (
-    <section className="page border-t border-slate-200 pt-10" aria-label="Sponsors">
+    <section className="page mt-10 border-t border-slate-200 pt-10" aria-label="Sponsors">
       <h2 className="mb-3 text-center text-sm font-bold uppercase tracking-wide text-slate-500">Our sponsors</h2>
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
         {sponsors.map((s) => {
