@@ -71,15 +71,13 @@ export default function Home() {
                 const tz = clubTz(g.clubs)
                 return (
                   <Link key={g.id} to={`/fixture/${g.clubs.slug}/${g.id}`} className="card flex min-w-0 items-center gap-3 hover:border-brand">
+                    {g.opponent ? (
+                      <Matchup stack teamPath={g.club_teams?.logo_path ?? g.clubs.logo_path} teamName={g.clubs.name} oppPath={g.opponent_logo_path} oppName={g.opponent} isHome={g.is_home} size={44} />
+                    ) : (
+                      <Crest path={g.clubs.logo_path} name={g.clubs.name} size={44} />
+                    )}
                     <div className="min-w-0 flex-1">
-                      <div className="mb-1.5">
-                        {g.opponent ? (
-                          <Matchup teamPath={g.club_teams?.logo_path ?? g.clubs.logo_path} teamName={g.clubs.name} oppPath={g.opponent_logo_path} oppName={g.opponent} isHome={g.is_home} size={36} />
-                        ) : (
-                          <Crest path={g.clubs.logo_path} name={g.clubs.name} size={36} />
-                        )}
-                      </div>
-                      <p className="truncate font-bold">{g.title}</p>
+                      <p className="line-clamp-2 font-bold sm:truncate">{g.title}</p>
                       <p className="truncate text-sm text-slate-500">{g.clubs.name}{g.venue ? ` · ${g.venue}` : ''}</p>
                       <p className="text-sm font-semibold text-brand">{fmtDate(g.starts_at, tz)} · {fmtTime(g.starts_at, tz)}</p>
                     </div>

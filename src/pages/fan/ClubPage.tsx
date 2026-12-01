@@ -154,15 +154,16 @@ export default function ClubPage() {
               <div className="space-y-2">
                 {list.map((g: any) => (
                   <div key={g.id} className="card flex items-center gap-3">
-                    <div className="w-14 shrink-0 rounded-xl bg-brand py-2 text-center text-onbrand">
+                    <div className="hidden w-14 shrink-0 rounded-xl bg-brand py-2 text-center text-onbrand sm:block">
                       <p className="text-xs font-semibold uppercase">{fmtDate(g.starts_at, tz, { weekday: undefined, day: undefined, month: 'short' })}</p>
                       <p className="text-xl font-extrabold leading-none">{fmtDate(g.starts_at, tz, { weekday: undefined, month: undefined })}</p>
                     </div>
+                    {g.opponent && <Matchup stack teamPath={g.club_teams?.logo_path ?? c.logo_path} teamName={c.name} oppPath={g.opponent_logo_path} oppName={g.opponent} isHome={g.is_home} size={44} />}
                     <div className="min-w-0 flex-1">
-                      {g.opponent && <div className="mb-1"><Matchup teamPath={g.club_teams?.logo_path ?? c.logo_path} teamName={c.name} oppPath={g.opponent_logo_path} oppName={g.opponent} isHome={g.is_home} size={28} /></div>}
-                      <p className="truncate font-bold">{g.title}</p>
+                      <p className="line-clamp-2 font-bold sm:truncate">{g.title}</p>
+                      <p className="text-sm font-semibold text-brand sm:hidden">{fmtDate(g.starts_at, tz)} · {fmtTime(g.starts_at, tz)}</p>
                       <p className="truncate text-sm text-slate-500">
-                        {fmtTime(g.starts_at, tz)}{g.venue ? ` · ${g.venue}` : ''}{g.competition ? ` · ${g.competition}` : ''}
+                        <span className="hidden sm:inline">{fmtTime(g.starts_at, tz)}{g.venue || g.competition ? ' · ' : ''}</span>{g.venue ?? ''}{g.competition ? `${g.venue ? ' · ' : ''}${g.competition}` : ''}
                       </p>
                     </div>
                     {g.status === 'on_sale' ? (
