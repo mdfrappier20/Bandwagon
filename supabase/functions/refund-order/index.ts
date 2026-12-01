@@ -95,6 +95,22 @@ Deno.serve(async (req) => {
       },
     })
     if (error) throw new HttpError(500, `The refund went through at the payment provider but could not be recorded: ${error.message}`)
+    // Tell the buyer. Never blocks or fails the refund itself.
+    try {
+      await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/send-refund-email`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          order_id,
+          amount_cents: amount,
+          refund_key: providerRefundId ?? `${order_id}-${order.refunded_cents}-${amount}`,
+          membership_ended: !!(isMembership && cancel_membership && subscriptionId),
+          tickets_cancelled: !!void_all || (Array.isArray(void_ticket_ids) && void_ticket_ids.length > 0),
+        }),
+      })
+    } catch (e) {
+      console.error('refund email request failed', e)
+    }
     return json({ ok: true, provider_refund_id: providerRefundId })
   } catch (e) {
     const status = e instanceof HttpError ? e.status : 500
