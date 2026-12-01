@@ -99,8 +99,6 @@ interface ProductRow {
   sold_count?: number
 }
 
-const blankProduct = (): ProductRow => ({ name: '', description: '', price: '0.00', quantity: '', max_per_order: '10', kind: 'general', active: true })
-
 export function GameEdit() {
   const { id } = useParams()
   const isNew = id === 'new'
@@ -211,24 +209,11 @@ export function GameEdit() {
   async function saveProduct(i: number) {
     const p = products[i]
     setError(null)
-    if (!p.name.trim()) return setError('Ticket types need a name.')
-    const row = {
-      club_id: clubId,
-      game_id: id,
-      name: p.name.trim(),
-      description: p.description || null,
-      price_cents: dollarsToCents(p.price),
-      quantity: p.quantity === '' ? null : parseInt(p.quantity, 10),
-      max_per_order: Math.max(1, parseInt(p.max_per_order, 10) || 10),
-      kind: p.kind,
-      active: p.active,
-    }
-    const res = p.id
-      ? await supabase.from('ticket_products').update(row).eq('id', p.id).select().single()
-      : await supabase.from('ticket_products').insert(row).select().single()
-    if (res.error) return setError(res.error.message)
-    setProducts((list) => list.map((x, j) => (j === i ? { ...x, id: res.data.id, sold_count: res.data.sold_count } : x)))
-    setSaved(`${row.name} saved`)
+    if (!p.id) return
+    const row = { quantity: p.quantity === '' ? null : parseInt(p.quantity, 10), active: p.active }
+    const { error } = await supabase.from('ticket_products').update(row).eq('id', p.id)
+    if (error) return setError(error.message)
+    setSaved(`${p.name} saved`)
     setTimeout(() => setSaved(null), 2500)
   }
 
@@ -287,32 +272,33 @@ export function GameEdit() {
 
       {!isNew && (
         <section className="space-y-3">
-          <h2 className="h2">Ticket types</h2>
-          <p className="text-sm text-slate-500">Each ticket sold gets its own unique QR code for this game. Leave capacity blank for unlimited.</p>
+          <h2 className="h2">Tickets for this game</h2>
+          <p className="text-sm text-slate-500">
+            Ticket types and prices are set once in <Link to="/admin/settings?tab=tickets" className="font-semibold text-brand">Settings → Ticket types</Link>. Here you can
+            set how many are available for this game and switch a type off. Leave capacity blank for unlimited.
+          </p>
+          {products.length === 0 && (
+            <Empty title="No ticket types yet">
+              Add your ticket types in <Link to="/admin/settings?tab=tickets" className="font-semibold text-brand">Settings</Link> and they will appear here.
+            </Empty>
+          )}
           {products.map((p, i) => (
             <div key={p.id ?? `new-${i}`} className="card space-y-3">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Field label="Name"><input className="input" value={p.name} onChange={(e) => patchProduct(i, { name: e.target.value })} /></Field>
-                <Field label="Price ($)"><input className="input" inputMode="decimal" value={p.price} onChange={(e) => patchProduct(i, { price: e.target.value })} /></Field>
-                <Field label="Capacity"><input className="input" inputMode="numeric" value={p.quantity} onChange={(e) => patchProduct(i, { quantity: e.target.value.replace(/\D/g, '') })} /></Field>
-                <Field label="Max per order"><input className="input" inputMode="numeric" value={p.max_per_order} onChange={(e) => patchProduct(i, { max_per_order: e.target.value.replace(/\D/g, '') })} /></Field>
-                <Field label="Type">
-                  <select className="input" value={p.kind} onChange={(e) => patchProduct(i, { kind: e.target.value })}>
-                    {['general', 'family', 'vip', 'hospitality', 'accessible'].map((k) => <option key={k} value={k}>{k}</option>)}
-                  </select>
-                </Field>
-                <Field label="Description"><input className="input" value={p.description} onChange={(e) => patchProduct(i, { description: e.target.value })} /></Field>
-              </div>
-              <div className="flex items-center justify-between">
-                <label className="flex items-center gap-2 text-sm">On sale <Toggle label={`${p.name || 'Ticket type'} on sale`} checked={p.active} onChange={(v) => patchProduct(i, { active: v })} /></label>
-                <div className="flex items-center gap-3">
-                  {p.sold_count != null && <span className="text-sm text-slate-500">{p.sold_count} sold</span>}
-                  <button type="button" className="btn-primary min-h-[40px]" onClick={() => saveProduct(i)}>Save</button>
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="truncate font-bold">{p.name}</p>
+                  <p className="text-sm text-slate-500">{formatMoney(dollarsToCents(p.price))}{p.sold_count != null ? ` · ${p.sold_count} sold` : ''}</p>
                 </div>
+                <label className="flex shrink-0 items-center gap-2 text-sm">On sale <Toggle label={`${p.name} on sale for this game`} checked={p.active} onChange={(v) => patchProduct(i, { active: v })} /></label>
+              </div>
+              <div className="flex items-end gap-3">
+                <div className="flex-1">
+                  <Field label="Capacity for this game"><input className="input" inputMode="numeric" placeholder="Unlimited" value={p.quantity} onChange={(e) => patchProduct(i, { quantity: e.target.value.replace(/\D/g, '') })} /></Field>
+                </div>
+                <button type="button" className="btn-primary min-h-[44px]" onClick={() => saveProduct(i)}>Save</button>
               </div>
             </div>
           ))}
-          <button className="btn-outline w-full" onClick={() => setProducts((l) => [...l, blankProduct()])}>+ Add ticket type</button>
         </section>
       )}
     </div>

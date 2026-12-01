@@ -19,6 +19,7 @@ export function ImagePicker({
   hint,
   currentPath,
   placeholderSrc,
+  wide,
   file,
   onFile,
 }: {
@@ -26,6 +27,8 @@ export function ImagePicker({
   hint?: string
   currentPath?: string | null
   placeholderSrc?: string
+  /** Show a 16:9 preview, for banners. */
+  wide?: boolean
   file: File | null
   onFile: (f: File | null) => void
 }) {
@@ -41,8 +44,8 @@ export function ImagePicker({
     <div>
       <span className="label">{label}</span>
       <div className="flex items-center gap-3">
-        <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-          {shown ? <img src={shown} alt="" className="h-full w-full object-contain" /> : <span className="text-xs text-slate-400">None</span>}
+        <div className={`flex shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 ${wide ? 'aspect-video w-32' : 'h-16 w-16'}`}>
+          {shown ? <img src={shown} alt="" className={`h-full w-full ${wide ? 'object-cover' : 'object-contain'}`} /> : <span className="text-xs text-slate-400">None</span>}
         </div>
         <input
           type="file"

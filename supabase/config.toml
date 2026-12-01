@@ -3,3 +3,7 @@ project_id = "clloiwyeuziqpeqoiqtj"
 # Stripe calls this one without a user token; it verifies Stripe's signature itself.
 [functions.stripe-webhook]
 verify_jwt = false
+
+# Public club pages read the YouTube feed without signing in; connecting a channel checks the caller itself.
+[functions.club-feed]
+verify_jwt = false

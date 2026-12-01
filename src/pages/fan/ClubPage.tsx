@@ -1,22 +1,24 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { supabase, publicImage } from '../../lib/supabase'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { callFn, supabase, publicImage } from '../../lib/supabase'
+import { SOCIALS, instagramPostCode } from '../../lib/social'
 import { brandVars } from '../../lib/brand'
 import { clubTz } from '../../lib/club'
 import { fmtDate, fmtMonth, fmtTime } from '../../lib/format'
 import { useAuth } from '../../lib/auth'
-import { Crest, Empty, ErrorNote, Matchup, Spinner, useAsync } from '../../components/ui'
+import { Crest, Empty, ErrorNote, Matchup, Modal, Spinner, useAsync } from '../../components/ui'
 
 export default function ClubPage() {
   const { slug } = useParams()
   const { user } = useAuth()
   const nav = useNavigate()
   const [following, setFollowing] = useState<boolean | null>(null)
+  const [params, setParams] = useSearchParams()
 
   const club = useAsync(async () => {
     const { data: c, error } = await supabase
       .from('clubs')
-      .select('*, club_settings(timezone, description, contact_email, website_url, address, refund_policy)')
+      .select('*, club_settings(timezone, description, contact_email, website_url, address, refund_policy, social_links, youtube_channel_id, instagram_posts)')
       .eq('slug', slug)
       .eq('status', 'active')
       .maybeSingle()
@@ -44,6 +46,14 @@ export default function ClubPage() {
   const tz = clubTz(c)
   const settings = Array.isArray(c.club_settings) ? c.club_settings[0] : c.club_settings
   const header = publicImage(c.header_image_path)
+  const links: Record<string, string> = (settings?.social_links as Record<string, string>) ?? {}
+  const socials = SOCIALS.filter((x) => /^https:\/\//.test(links[x.key] ?? '')).map((x) => ({ ...x, url: links[x.key] }))
+  const posts: string[] = (Array.isArray(settings?.instagram_posts) ? settings.instagram_posts : []).filter((u: string) => !!instagramPostCode(u))
+  const tabs: [string, string][] = [['tickets', 'Tickets']]
+  if (settings?.youtube_channel_id) tabs.push(['watch', 'Watch'])
+  if (posts.length > 0) tabs.push(['updates', 'Updates'])
+  const wanted = params.get('tab') ?? 'tickets'
+  const tab = tabs.some(([k]) => k === wanted) ? wanted : 'tickets'
 
   async function toggleFollow() {
     if (!user) return nav(`/login?next=/club/${slug}`)
@@ -65,8 +75,14 @@ export default function ClubPage() {
   return (
     // Every club page is branded with that club's own colours.
     <div style={brandVars(c.primary_color, c.secondary_color)}>
-      <section className="bg-brand text-onbrand" style={header ? { backgroundImage: `linear-gradient(rgb(0 0 0 / .35), rgb(0 0 0 / .55)), url(${header})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
-        <div className="mx-auto flex max-w-5xl items-center gap-4 px-4 py-8">
+      <section className="bg-brand text-onbrand">
+        {header && (
+          // Banners are designed at 1200 × 675 (16:9) and shown whole, never cropped.
+          <div className="mx-auto max-w-5xl sm:px-4 sm:pt-4">
+            <img src={header} alt="" className="aspect-video w-full object-cover sm:rounded-2xl" />
+          </div>
+        )}
+        <div className="mx-auto flex max-w-5xl items-center gap-4 px-4 py-5">
           <Crest path={c.logo_path} name={c.name} size={72} />
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-2xl font-extrabold">{c.name}</h1>
@@ -74,8 +90,35 @@ export default function ClubPage() {
           </div>
           <button className="btn-accent" onClick={toggleFollow}>{following ? 'Following' : 'Follow'}</button>
         </div>
+        {socials.length > 0 && (
+          <div className="mx-auto flex max-w-5xl flex-wrap gap-2 px-4 pb-4">
+            {socials.map((x) => (
+              <a key={x.key} href={x.url} target="_blank" rel="noopener noreferrer" aria-label={`${c.name} on ${x.label}`} className="inline-flex min-h-[36px] items-center rounded-full border border-white/40 px-3 text-sm font-semibold hover:bg-white/10">
+                {x.label}
+              </a>
+            ))}
+          </div>
+        )}
+        {tabs.length > 1 && (
+          <nav className="mx-auto flex max-w-5xl gap-1 px-4" aria-label="Club page sections" role="tablist">
+            {tabs.map(([k, label]) => (
+              <button
+                key={k}
+                role="tab"
+                aria-selected={tab === k}
+                onClick={() => setParams(k === 'tickets' ? {} : { tab: k }, { replace: true })}
+                className={`min-h-[44px] rounded-t-xl px-4 text-sm font-bold ${tab === k ? 'bg-slate-50 text-ink' : 'hover:bg-white/10'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+        )}
       </section>
 
+      {tab === 'watch' && <WatchTab clubId={c.id} channelId={settings?.youtube_channel_id} youtubeUrl={links.youtube} />}
+      {tab === 'updates' && <UpdatesTab posts={posts} instagramUrl={links.instagram} />}
+      {tab === 'tickets' && (
       <div className="page space-y-6">
         {settings?.description && <p className="text-slate-700">{settings.description}</p>}
         <h2 className="h2">Schedule</h2>
@@ -110,6 +153,73 @@ export default function ClubPage() {
             </section>
           ))
         )}
+      </div>
+      )}
+    </div>
+  )
+}
+
+
+function WatchTab({ clubId, channelId, youtubeUrl }: { clubId: string; channelId?: string | null; youtubeUrl?: string }) {
+  const [playing, setPlaying] = useState<{ id: string; title: string } | null>(null)
+  const feed = useAsync(async () => {
+    const r = await callFn<{ videos: { id: string; title: string; published: string | null }[] }>('club-feed', { action: 'youtube', club_id: clubId })
+    return r.videos ?? []
+  }, [clubId, channelId])
+  return (
+    <div className="page space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="h2">Latest videos</h2>
+        {youtubeUrl && <a href={youtubeUrl} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-brand">Open on YouTube</a>}
+      </div>
+      {feed.loading ? <Spinner /> : feed.error ? <ErrorNote error="We couldn't load the videos right now. Please try again soon." /> : (feed.data ?? []).length === 0 ? (
+        <Empty title="No videos yet" />
+      ) : (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
+          {feed.data!.map((v) => (
+            <button key={v.id} onClick={() => setPlaying(v)} className="card min-w-0 overflow-hidden p-0 text-left hover:border-brand">
+              <img src={`https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`} alt="" loading="lazy" className="aspect-video w-full object-cover" />
+              <p className="line-clamp-2 p-3 text-sm font-bold">{v.title}</p>
+            </button>
+          ))}
+        </div>
+      )}
+      <Modal open={!!playing} onClose={() => setPlaying(null)} title={playing?.title}>
+        {playing && (
+          <iframe
+            className="aspect-video w-full rounded-xl"
+            src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(playing.id)}?autoplay=1&rel=0`}
+            title={playing.title}
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+            allowFullScreen
+          />
+        )}
+      </Modal>
+    </div>
+  )
+}
+
+function UpdatesTab({ posts, instagramUrl }: { posts: string[]; instagramUrl?: string }) {
+  return (
+    <div className="page space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="h2">Latest updates</h2>
+        {instagramUrl && <a href={instagramUrl} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-brand">Follow on Instagram</a>}
+      </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {posts.map((u) => {
+          const p = instagramPostCode(u)!
+          return (
+            <iframe
+              key={u}
+              src={`https://www.instagram.com/${p.kind}/${p.code}/embed/captioned/`}
+              title="Instagram post"
+              loading="lazy"
+              scrolling="no"
+              className="h-[640px] w-full rounded-xl border border-slate-200 bg-white"
+            />
+          )
+        })}
       </div>
     </div>
   )

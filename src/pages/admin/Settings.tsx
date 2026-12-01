@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { callFn, supabase, uploadClubImage } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
-import { DEFAULT_TZ, TIME_ZONES } from '../../lib/format'
+import { DEFAULT_TZ, TIME_ZONES, centsToDollars, dollarsToCents, formatMoney } from '../../lib/format'
+import { SOCIALS, instagramPermalink, instagramPostCode, normalizeSocial, type SocialKey } from '../../lib/social'
 import { BrandPreview, ColorField, ImagePicker } from '../../components/Branding'
-import { Crest, Empty, ErrorNote, Field, Spinner, useAsync } from '../../components/ui'
+import { Crest, Empty, ErrorNote, Field, Spinner, Toggle, useAsync } from '../../components/ui'
 
-type Tab = 'details' | 'branding' | 'teams' | 'payments' | 'admin'
-const TABS: [Tab, string][] = [['details', 'Club details'], ['branding', 'Branding'], ['teams', 'Teams'], ['payments', 'Payments'], ['admin', 'Admin']]
+type Tab = 'details' | 'branding' | 'teams' | 'tickets' | 'social' | 'payments' | 'admin'
+const TABS: [Tab, string][] = [['details', 'Club details'], ['branding', 'Branding'], ['teams', 'Teams'], ['tickets', 'Ticket types'], ['social', 'Social & feeds'], ['payments', 'Payments'], ['admin', 'Admin']]
 
 export default function Settings() {
   const [params, setParams] = useSearchParams()
@@ -26,6 +27,8 @@ export default function Settings() {
       {tab === 'details' && <Details />}
       {tab === 'branding' && <Branding />}
       {tab === 'teams' && <Teams />}
+      {tab === 'tickets' && <TicketTypes />}
+      {tab === 'social' && <SocialTab />}
       {tab === 'payments' && <Payments />}
       {tab === 'admin' && <AdminTab />}
     </div>
@@ -151,7 +154,7 @@ function Branding() {
       </div>
       <BrandPreview primary={primary} secondary={secondary} name={data.club.name} />
       <ImagePicker label="Club logo / crest" currentPath={data.club.logo_path} file={crest} onFile={setCrest} hint="PNG with a transparent background works best." />
-      <ImagePicker label="Header image" currentPath={data.club.header_image_path} file={header} onFile={setHeader} hint="Wide JPG, about 960 × 240." />
+      <ImagePicker label="Club page banner" wide currentPath={data.club.header_image_path} file={header} onFile={setHeader} hint="1200 × 675 px (16:9), JPG, PNG or WebP under 2 MB. Design it with the club name and logo in mind: the whole banner is shown on your club page, uncropped." />
       <ErrorNote error={error} />
       {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
       <button className="btn-primary" onClick={save}>Save branding</button>
@@ -411,6 +414,257 @@ function Teams() {
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+
+/* ---------- Ticket types: set once here, available on every game ---------- */
+
+interface TypeRow {
+  id?: string
+  name: string
+  description: string
+  price: string
+  max_per_order: string
+  kind: string
+  active: boolean
+}
+const blankType = (): TypeRow => ({ name: '', description: '', price: '0.00', max_per_order: '10', kind: 'general', active: true })
+
+function TicketTypes() {
+  const { activeClub } = useAuth()
+  const clubId = activeClub!.club_id
+  const [rows, setRows] = useState<TypeRow[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+
+  async function load() {
+    const { data, error } = await supabase.from('club_ticket_types').select('*').eq('club_id', clubId).order('sort_order').order('created_at')
+    if (error) return setError(error.message)
+    setRows(
+      (data ?? []).map((r: any) => ({
+        id: r.id,
+        name: r.name,
+        description: r.description ?? '',
+        price: centsToDollars(r.price_cents),
+        max_per_order: String(r.max_per_order),
+        kind: r.kind,
+        active: r.active,
+      })),
+    )
+  }
+  useEffect(() => {
+    load()
+  }, [clubId])
+
+  const patch = (i: number, p: Partial<TypeRow>) => setRows((l) => (l ? l.map((x, j) => (j === i ? { ...x, ...p } : x)) : l))
+
+  async function save(i: number) {
+    const r = rows![i]
+    setError(null)
+    setMsg(null)
+    if (!r.name.trim()) return setError('Ticket types need a name.')
+    const row = {
+      club_id: clubId,
+      name: r.name.trim(),
+      description: r.description.trim() || null,
+      price_cents: dollarsToCents(r.price),
+      max_per_order: Math.max(1, parseInt(r.max_per_order, 10) || 10),
+      kind: r.kind,
+      active: r.active,
+      sort_order: i,
+    }
+    const res = r.id
+      ? await supabase.from('club_ticket_types').update(row).eq('id', r.id).select('id').single()
+      : await supabase.from('club_ticket_types').insert(row).select('id').single()
+    if (res.error) return setError(res.error.message)
+    patch(i, { id: res.data.id })
+    setMsg(`${row.name} saved. It is now on every upcoming game.`)
+    setTimeout(() => setMsg(null), 4000)
+  }
+
+  if (!rows) return error ? <ErrorNote error={error} /> : <Spinner />
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-slate-500">
+        Set up your ticket types once, for example Adult, Youth or Family. They are added to every game automatically. Changing a price or name
+        updates your upcoming games; past games and tickets already sold are not affected. Capacity is still set per game.
+      </p>
+      {rows.length === 0 && <Empty title="No ticket types yet">Add your first one below, for example "Adult".</Empty>}
+      {rows.map((r, i) => (
+        <div key={r.id ?? `new-${i}`} className="card space-y-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Name"><input className="input" value={r.name} onChange={(e) => patch(i, { name: e.target.value })} /></Field>
+            <Field label="Price ($)"><input className="input" inputMode="decimal" value={r.price} onChange={(e) => patch(i, { price: e.target.value })} /></Field>
+            <Field label="Max per order"><input className="input" inputMode="numeric" value={r.max_per_order} onChange={(e) => patch(i, { max_per_order: e.target.value.replace(/\D/g, '') })} /></Field>
+            <Field label="Kind">
+              <select className="input" value={r.kind} onChange={(e) => patch(i, { kind: e.target.value })}>
+                {['general', 'family', 'vip', 'hospitality', 'accessible'].map((k) => <option key={k} value={k}>{k}</option>)}
+              </select>
+            </Field>
+          </div>
+          <Field label="Description (optional)"><input className="input" value={r.description} onChange={(e) => patch(i, { description: e.target.value })} /></Field>
+          <div className="flex items-center justify-between">
+            <label className="flex items-center gap-2 text-sm">Available <Toggle label={`${r.name || 'Ticket type'} available`} checked={r.active} onChange={(v) => patch(i, { active: v })} /></label>
+            <div className="flex items-center gap-3">
+              {r.id && <span className="text-sm text-slate-500">{formatMoney(dollarsToCents(r.price))}</span>}
+              <button className="btn-primary min-h-[40px]" onClick={() => save(i)}>Save</button>
+            </div>
+          </div>
+        </div>
+      ))}
+      <ErrorNote error={error} />
+      {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
+      <button className="btn-outline w-full" onClick={() => setRows((l) => [...(l ?? []), blankType()])}>+ Add ticket type</button>
+    </div>
+  )
+}
+
+/* ---------- Social links, YouTube feed (Watch tab) and Instagram posts (Updates tab) ---------- */
+
+function SocialTab() {
+  const { clubId, data, loading, reload } = useClubRows()
+  const [links, setLinks] = useState<Record<string, string>>({})
+  const [msg, setMsg] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [ytInput, setYtInput] = useState('')
+  const [ytBusy, setYtBusy] = useState(false)
+  const [post, setPost] = useState('')
+  const [posts, setPosts] = useState<string[]>([])
+
+  useEffect(() => {
+    if (!data?.settings) return
+    setLinks((data.settings.social_links as Record<string, string>) ?? {})
+    setPosts(Array.isArray(data.settings.instagram_posts) ? data.settings.instagram_posts : [])
+  }, [data])
+  if (loading || !data) return <Spinner />
+  const connected = data.settings?.youtube_channel_id as string | null
+
+  async function saveLinks() {
+    setError(null)
+    setMsg(null)
+    try {
+      const clean: Record<string, string> = {}
+      for (const s of SOCIALS) {
+        const v = normalizeSocial(s.key, links[s.key] ?? '')
+        if (v) clean[s.key] = v
+      }
+      const { error } = await supabase.from('club_settings').update({ social_links: clean }).eq('club_id', clubId)
+      if (error) throw error
+      setLinks(clean)
+      setMsg('Social links saved.')
+      setTimeout(() => setMsg(null), 3000)
+    } catch (e: any) {
+      setError(e.message)
+    }
+  }
+
+  async function connectYoutube() {
+    setError(null)
+    setMsg(null)
+    setYtBusy(true)
+    try {
+      await callFn('club-feed', { action: 'connect', club_id: clubId, input: ytInput || links.youtube || '' })
+      setYtInput('')
+      reload()
+      setMsg('YouTube connected. A Watch tab now shows on your club page.')
+    } catch (e: any) {
+      setError(e.message)
+    }
+    setYtBusy(false)
+  }
+
+  async function disconnectYoutube() {
+    setError(null)
+    setYtBusy(true)
+    try {
+      await callFn('club-feed', { action: 'disconnect', club_id: clubId })
+      reload()
+      setMsg('YouTube disconnected. The Watch tab is hidden.')
+    } catch (e: any) {
+      setError(e.message)
+    }
+    setYtBusy(false)
+  }
+
+  async function savePosts(next: string[]) {
+    const { error } = await supabase.from('club_settings').update({ instagram_posts: next }).eq('club_id', clubId)
+    if (error) return setError(error.message)
+    setPosts(next)
+  }
+
+  async function addPost() {
+    setError(null)
+    setMsg(null)
+    const p = instagramPostCode(post)
+    if (!p) return setError('Paste the link to an Instagram post or reel, for example https://www.instagram.com/p/AbC123/')
+    const link = instagramPermalink(p)
+    if (posts.includes(link)) return setError('That post is already added.')
+    if (posts.length >= 12) return setError('You can show up to 12 posts. Remove one first.')
+    await savePosts([link, ...posts])
+    setPost('')
+    setMsg('Added. An Updates tab now shows on your club page.')
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="card space-y-3">
+        <h2 className="h2">Social links</h2>
+        <p className="text-sm text-slate-500">Shown as buttons on your club page. Paste a link or just your handle.</p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {SOCIALS.map((s) => (
+            <Field key={s.key} label={s.label}>
+              <input className="input" placeholder={s.placeholder} value={links[s.key] ?? ''} onChange={(e) => setLinks((l) => ({ ...l, [s.key as SocialKey]: e.target.value }))} />
+            </Field>
+          ))}
+        </div>
+        <button className="btn-primary" onClick={saveLinks}>Save links</button>
+      </div>
+
+      <div className="card space-y-3">
+        <h2 className="h2">YouTube videos</h2>
+        <p className="text-sm text-slate-500">Connect your channel to show your latest videos on a <strong>Watch</strong> tab on your club page.</p>
+        {connected ? (
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm font-semibold text-green-700">Connected. Your Watch tab is showing.</p>
+            <button className="btn-outline min-h-[40px]" onClick={disconnectYoutube} disabled={ytBusy}>Disconnect</button>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <Field label="YouTube channel link" hint="For example https://www.youtube.com/@yourclub. Save your links first to reuse the YouTube one above.">
+              <input className="input" placeholder={links.youtube || 'https://www.youtube.com/@yourclub'} value={ytInput} onChange={(e) => setYtInput(e.target.value)} />
+            </Field>
+            <button className="btn-primary" onClick={connectYoutube} disabled={ytBusy}>{ytBusy ? 'Connecting…' : 'Connect YouTube'}</button>
+          </div>
+        )}
+      </div>
+
+      <div className="card space-y-3">
+        <h2 className="h2">Instagram posts</h2>
+        <p className="text-sm text-slate-500">
+          Add the posts you want fans to see. They appear on an <strong>Updates</strong> tab on your club page. In Instagram, open a post, tap the
+          menu and choose Copy link, then paste it here. Instagram does not allow other apps to pull a feed automatically, so new posts are added by you.
+        </p>
+        <div className="flex gap-2">
+          <input className="input" placeholder="https://www.instagram.com/p/…" value={post} onChange={(e) => setPost(e.target.value)} />
+          <button className="btn-primary shrink-0" onClick={addPost}>Add</button>
+        </div>
+        {posts.length > 0 && (
+          <ul className="divide-y divide-slate-100">
+            {posts.map((u) => (
+              <li key={u} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <a href={u} target="_blank" rel="noreferrer" className="min-w-0 truncate text-brand underline">{u.replace('https://www.instagram.com/', '')}</a>
+                <button className="min-h-[40px] shrink-0 font-semibold text-red-600" onClick={() => savePosts(posts.filter((x) => x !== u))}>Remove</button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <ErrorNote error={error} />
+      {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
     </div>
   )
 }
