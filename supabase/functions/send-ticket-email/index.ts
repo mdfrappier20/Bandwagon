@@ -22,7 +22,7 @@ Deno.serve(async (req) => {
     orderId = (await req.json()).order_id
     const { data: order } = await admin
       .from('orders')
-      .select('id, order_number, buyer_email, total_cents, booking_fee_cents, confirmation_email_sent_at, games(title, starts_at, venue), clubs(name, slug, primary_color, club_settings(timezone, contact_email)), tickets(id, qr_token, holder_name, status, ticket_products(name))')
+      .select('id, order_number, buyer_email, total_cents, booking_fee_cents, confirmation_email_sent_at, games(title, starts_at, venue), clubs(name, slug, primary_color, club_settings(timezone, contact_email)), order_items(item_type, description), tickets(id, qr_token, holder_name, status, ticket_products(name))')
       .eq('id', orderId)
       .maybeSingle()
     if (!order?.buyer_email) return new Response('No email address on this order', { status: 200 })
@@ -36,6 +36,38 @@ Deno.serve(async (req) => {
     const game: any = order.games
     const settings: any = Array.isArray(club?.club_settings) ? club.club_settings[0] : club?.club_settings
     const tz = settings?.timezone ?? 'America/New_York'
+    if (!game) {
+      // Season ticket: one QR per game lives in the fan's wallet, so the email links there instead of attaching every code.
+      const passName = (order as any).order_items?.find((i: any) => i.item_type === 'season_pass')?.description ?? 'Season ticket'
+      const siteUrl = (Deno.env.get('SITE_URL') ?? '').replace(/\/$/, '')
+      const brandColor = hex(club?.primary_color)
+      const seasonHtml = `<!doctype html><html><body style="margin:0;background:#f8fafc;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#0f172a">
+        <div style="max-width:560px;margin:0 auto;padding:16px">
+          <div style="background:${brandColor};color:#fff;border-radius:16px 16px 0 0;padding:20px">
+            <p style="margin:0;font-size:13px;opacity:.9">${esc(club?.name)}</p>
+            <h1 style="margin:4px 0 0;font-size:22px">You're in! ${esc(passName)}</h1>
+          </div>
+          <div style="background:#fff;border-radius:0 0 16px 16px;padding:20px">
+            <p style="margin:0 0 12px">Your season ticket is ready. Each game has its own QR code in your account, and new games are added automatically as they go on sale.</p>
+            ${siteUrl ? `<p style="text-align:center;margin:18px 0"><a href="${esc(siteUrl)}/wallet" style="background:${brandColor};color:#fff;text-decoration:none;padding:12px 20px;border-radius:12px;font-weight:700;display:inline-block">Open my tickets</a></p>` : ''}
+            <p style="margin:0;color:#64748b;font-size:13px">Order #${esc(order.order_number)} · Total ${money(order.total_cents)}${order.booking_fee_cents ? ` (includes ${money(order.booking_fee_cents)} booking fee)` : ''}</p>
+          </div>
+          <p style="text-align:center;color:#94a3b8;font-size:12px;margin:14px 0 0">Tickets by Bandwagon</p>
+        </div></body></html>`
+      const r = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': `ticket-order-${orderId}` },
+        body: JSON.stringify({
+          from: `${safeName(club?.name ?? 'Bandwagon')} <tickets@bandwagontickets.com>`,
+          to: [order.buyer_email],
+          ...(settings?.contact_email ? { reply_to: settings.contact_email } : {}),
+          subject: `Your season ticket: ${passName}`,
+          html: seasonHtml,
+        }),
+      })
+      if (!r.ok) throw new Error(`Resend ${r.status}: ${await r.text()}`)
+      return new Response('sent', { status: 200 })
+    }
     const when = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: tz }).format(new Date(game.starts_at))
     const site = (Deno.env.get('SITE_URL') ?? '').replace(/\/$/, '')
     const brand = hex(club?.primary_color)

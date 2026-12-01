@@ -149,7 +149,7 @@ export default function ClubPage() {
       </section>
 
       {tab === 'venue' && <VenueTab venues={venues} />}
-      {tab === 'season' && <SeasonTab clubName={c.name} onSale={!!settings?.season_tickets_on_sale} passes={passes} contactEmail={settings?.contact_email} website={website} />}
+      {tab === 'season' && <SeasonTab clubName={c.name} clubSlug={c.slug} onSale={!!settings?.season_tickets_on_sale} passes={passes} contactEmail={settings?.contact_email} website={website} />}
       {tab === 'watch' && <WatchTab clubId={c.id} channelId={settings?.youtube_channel_id} youtubeUrl={links.youtube} />}
       {tab === 'tickets' && (
       <div className="page space-y-6">
@@ -265,7 +265,25 @@ function WatchTab({ clubId, channelId, youtubeUrl }: { clubId: string; channelId
   )
 }
 
-function SeasonTab({ clubName, onSale, passes, contactEmail, website }: { clubName: string; onSale: boolean; passes: any[]; contactEmail?: string | null; website: string | null }) {
+function SeasonTab({ clubName, clubSlug, onSale, passes, contactEmail, website }: { clubName: string; clubSlug: string; onSale: boolean; passes: any[]; contactEmail?: string | null; website: string | null }) {
+  const { user } = useAuth()
+  const nav = useNavigate()
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  async function buy(id: string) {
+    if (!user) return nav(`/login?next=${encodeURIComponent(`/club/${clubSlug}?tab=season`)}`)
+    setBusy(id)
+    setError(null)
+    try {
+      const { url } = await callFn<{ url: string }>('create-checkout', { season_pass_id: id, return_url: window.location.origin })
+      window.location.href = url
+    } catch (e: any) {
+      setError(e.message)
+      setBusy(null)
+    }
+  }
+
   if (!onSale) {
     return (
       <div className="page">
@@ -283,6 +301,9 @@ function SeasonTab({ clubName, onSale, passes, contactEmail, website }: { clubNa
               <h3 className="text-lg font-extrabold">{p.name}</h3>
               <p className="text-2xl font-extrabold text-brand">{formatMoney(p.price_cents)}</p>
             </div>
+            <button className="btn-primary w-full" onClick={() => buy(p.id)} disabled={busy !== null}>
+              {busy === p.id ? 'Opening checkout…' : 'Buy season ticket'}
+            </button>
             {!isBlankRich(p.benefits_html) && (
               <details className="group border-t border-slate-200 pt-3">
                 <summary className="flex min-h-[40px] cursor-pointer list-none items-center justify-between text-sm font-semibold text-brand [&::-webkit-details-marker]:hidden">
@@ -296,20 +317,15 @@ function SeasonTab({ clubName, onSale, passes, contactEmail, website }: { clubNa
           </div>
         ))}
       </div>
-      {(contactEmail || website) && (
-        <p className="text-sm text-slate-600">
-          Season tickets are sold directly by {clubName}.{' '}
-          {contactEmail ? (
-            <>To get yours, email <a className="font-semibold text-brand underline" href={`mailto:${contactEmail}`}>{contactEmail}</a>.</>
-          ) : (
-            <>Visit <a className="font-semibold text-brand underline" href={website!} target="_blank" rel="noopener noreferrer">their website</a> to get yours.</>
-          )}
-        </p>
-      )}
+      <ErrorNote error={error} />
+      <p className="text-sm text-slate-600">
+        You get a QR ticket for every game of the season, and new games are added to your account automatically.
+        {contactEmail && <> Questions? Email <a className="font-semibold text-brand underline" href={`mailto:${contactEmail}`}>{contactEmail}</a>.</>}
+        {!contactEmail && website && <> Questions? Visit <a className="font-semibold text-brand underline" href={website} target="_blank" rel="noopener noreferrer">their website</a>.</>}
+      </p>
     </div>
   )
 }
-
 
 function VenueTab({ venues }: { venues: any[] }) {
   return (

@@ -32,7 +32,7 @@ Deno.serve(async (req) => {
 
     const { data: t } = await admin
       .from('tickets')
-      .select('id, club_id, game_id, status, holder_name, last_scanned_at, ticket_products(name), games(title)')
+      .select('id, club_id, game_id, status, holder_name, last_scanned_at, ticket_products(name), season_passes(name), games(title)')
       .eq('qr_token', String(token).trim())
       .maybeSingle()
     if (!t) return json({ result: 'not_found' })
@@ -41,7 +41,7 @@ Deno.serve(async (req) => {
     const { data: member } = await admin.from('club_members').select('role').eq('club_id', t.club_id).eq('user_id', user.id).maybeSingle()
     if (!member) return json({ result: 'not_found' })
 
-    const base = { ticket_type: (t as any).ticket_products?.name, holder_name: t.holder_name }
+    const base = { ticket_type: (t as any).ticket_products?.name ?? (t as any).season_passes?.name, holder_name: t.holder_name }
     const log = (result: string) => admin.from('ticket_scans').insert({ ticket_id: t.id, club_id: t.club_id, scanned_by: user.id, result })
 
     if (t.game_id !== game_id) {

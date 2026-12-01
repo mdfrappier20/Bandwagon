@@ -50,7 +50,33 @@ Deno.serve(async (req) => {
     if (event.type === 'checkout.session.completed') {
       const s = event.data.object
       const m = s.metadata ?? {}
-      if (s.payment_status === 'paid' && m.club_id && m.game_id && m.buyer_id) {
+      if (s.payment_status === 'paid' && m.kind === 'season_pass' && m.club_id && m.season_pass_id && m.buyer_id) {
+        const { data: profile } = await admin.from('profiles').select('full_name, email').eq('id', m.buyer_id).maybeSingle()
+        const { data: orderId, error } = await admin.rpc('fulfill_season_pass', {
+          p: {
+            club_id: m.club_id,
+            season_pass_id: m.season_pass_id,
+            name: m.pass_name ?? 'Season ticket',
+            buyer_id: m.buyer_id,
+            buyer_email: s.customer_details?.email ?? s.customer_email ?? profile?.email ?? null,
+            buyer_name: profile?.full_name ?? null,
+            holder_name: profile?.full_name ?? null,
+            provider: 'stripe',
+            provider_payment_id: s.payment_intent,
+            provider_session_id: s.id,
+            currency: s.currency,
+            subtotal_cents: Number(m.subtotal),
+            booking_fee_cents: Number(m.booking_fee),
+            platform_fee_cents: Number(m.platform_fee),
+            fee_mode: m.fee_mode,
+            fee_waived: m.fee_waived === 'true',
+            fee_bps: Number(m.fee_bps),
+          },
+        })
+        if (error) throw new Error(`fulfill_season_pass failed: ${error.message}`)
+        if (orderId) await sendTicketEmail(orderId)
+        if (s.amount_total !== Number(m.subtotal) + Number(m.booking_fee)) console.error('Amount mismatch on session', s.id)
+      } else if (s.payment_status === 'paid' && m.club_id && m.game_id && m.buyer_id) {
         const parsed = String(m.lines)
           .split('|')
           .map((x: string) => x.split(':'))

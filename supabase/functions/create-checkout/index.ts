@@ -38,7 +38,31 @@ Deno.serve(async (req) => {
     const stripeKey = Deno.env.get('STRIPE_SECRET_KEY')
     if (!stripeKey) throw new HttpError(503, 'Payments are not switched on yet.')
 
-    const { game_id, lines, return_url } = await req.json()
+    const { game_id, lines, return_url, season_pass_id } = await req.json()
+    const isSeason = !!season_pass_id
+    let clubId: string
+    let label: string
+    let subtotal = 0
+    const items: { id: string; name: string; qty: number; price: number }[] = []
+    let currency = 'usd'
+
+    if (isSeason) {
+      const { data: pass } = await admin
+        .from('season_passes')
+        .select('id, club_id, name, price_cents, active, sale_starts_at, sale_ends_at, clubs(name, status)')
+        .eq('id', season_pass_id)
+        .maybeSingle()
+      if (!pass || !pass.active || (pass as any).clubs?.status !== 'active') throw new HttpError(400, "This season ticket isn't available.")
+      const { data: cs } = await admin.from('club_settings').select('season_tickets_on_sale').eq('club_id', pass.club_id).maybeSingle()
+      if (!cs?.season_tickets_on_sale) throw new HttpError(400, "Season tickets aren't on sale yet.")
+      const nowMs = Date.now()
+      if ((pass.sale_starts_at && new Date(pass.sale_starts_at).getTime() > nowMs) || (pass.sale_ends_at && new Date(pass.sale_ends_at).getTime() < nowMs))
+        throw new HttpError(400, "This season ticket isn't on sale right now.")
+      clubId = pass.club_id
+      label = (pass as any).clubs?.name ?? 'Season ticket'
+      subtotal = pass.price_cents
+      items.push({ id: pass.id, name: pass.name, qty: 1, price: pass.price_cents })
+    } else {
     if (!game_id || !Array.isArray(lines) || lines.length === 0) throw new HttpError(400, 'Your basket is empty.')
     const wanted = new Map<string, number>()
     for (const l of lines) {
@@ -49,12 +73,8 @@ Deno.serve(async (req) => {
 
     const { data: game } = await admin.from('games').select('id, title, status, club_id, clubs(name, status)').eq('id', game_id).maybeSingle()
     if (!game || game.status !== 'on_sale' || (game as any).clubs?.status !== 'active') throw new HttpError(400, "Tickets for this game aren't on sale.")
-
-    const { data: billing } = await admin.from('club_billing').select('*').eq('club_id', game.club_id).single()
-    if (!billing?.stripe_account_id || !billing.stripe_charges_enabled) throw new HttpError(400, "This club hasn't finished setting up payments yet.")
-
-    const { data: settings } = await admin.from('club_settings').select('currency').eq('club_id', game.club_id).maybeSingle()
-    const currency = settings?.currency ?? 'usd'
+    clubId = game.club_id
+    label = game.title
 
     const { data: products } = await admin
       .from('ticket_products')
@@ -64,8 +84,6 @@ Deno.serve(async (req) => {
     if (!products || products.length !== wanted.size) throw new HttpError(400, 'Some tickets are no longer available.')
 
     const now = Date.now()
-    let subtotal = 0
-    const items: { id: string; name: string; qty: number; price: number }[] = []
     for (const p of products) {
       const qty = wanted.get(p.id)!
       if (!p.active || (p.sale_starts_at && new Date(p.sale_starts_at).getTime() > now) || (p.sale_ends_at && new Date(p.sale_ends_at).getTime() < now))
@@ -75,7 +93,13 @@ Deno.serve(async (req) => {
       subtotal += qty * p.price_cents
       items.push({ id: p.id, name: p.name, qty, price: p.price_cents })
     }
+    }
     if (subtotal <= 0) throw new HttpError(400, 'Nothing to pay for this order.')
+
+    const { data: billing } = await admin.from('club_billing').select('*').eq('club_id', clubId).single()
+    if (!billing?.stripe_account_id || !billing.stripe_charges_enabled) throw new HttpError(400, "This club hasn't finished setting up payments yet.")
+    const { data: settings } = await admin.from('club_settings').select('currency').eq('club_id', clubId).maybeSingle()
+    currency = settings?.currency ?? 'usd'
 
     // Platform fee: 2% by default, zero when HQ has waived it for this club.
     const waived = billing.fee_waived
@@ -88,14 +112,14 @@ Deno.serve(async (req) => {
     const body = new URLSearchParams()
     body.set('mode', 'payment')
     body.set('success_url', `${origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}`)
-    body.set('cancel_url', `${origin}/checkout`)
+    body.set('cancel_url', isSeason ? `${origin}/` : `${origin}/checkout`)
     if (user.email) body.set('customer_email', user.email)
     body.set('client_reference_id', user.id)
     items.forEach((it, i) => {
       body.set(`line_items[${i}][quantity]`, String(it.qty))
       body.set(`line_items[${i}][price_data][currency]`, currency)
       body.set(`line_items[${i}][price_data][unit_amount]`, String(it.price))
-      body.set(`line_items[${i}][price_data][product_data][name]`, `${it.name} · ${game.title}`)
+      body.set(`line_items[${i}][price_data][product_data][name]`, `${it.name} · ${label}`)
     })
     if (bookingFee > 0) {
       const i = items.length
@@ -106,10 +130,10 @@ Deno.serve(async (req) => {
     }
     if (platformFee > 0) body.set('payment_intent_data[application_fee_amount]', String(platformFee))
     const meta: Record<string, string> = {
-      club_id: game.club_id,
-      game_id,
+      club_id: clubId,
+      kind: isSeason ? 'season_pass' : 'tickets',
+      ...(isSeason ? { season_pass_id: items[0].id, pass_name: items[0].name.slice(0, 200) } : { game_id, lines: items.map((it) => `${it.id}:${it.qty}:${it.price}`).join('|') }),
       buyer_id: user.id,
-      lines: items.map((it) => `${it.id}:${it.qty}:${it.price}`).join('|'),
       subtotal: String(subtotal),
       booking_fee: String(bookingFee),
       platform_fee: String(platformFee),
