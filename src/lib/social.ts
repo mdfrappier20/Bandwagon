@@ -49,3 +49,9 @@ export function safeWebsite(input?: string | null): string | null {
     return null
   }
 }
+
+/** Reads a link to a single X post, e.g. https://x.com/yourclub/status/1234567890. */
+export function parseXPost(input: string): { handle: string; id: string; url: string } | null {
+  const m = input.trim().match(/^(?:https?:\/\/)?(?:www\.|mobile\.)?(?:x|twitter)\.com\/(\w{1,15})\/status(?:es)?\/(\d{5,25})(?:[/?#].*)?$/i)
+  return m ? { handle: m[1], id: m[2], url: `https://x.com/${m[1]}/status/${m[2]}` } : null
+}

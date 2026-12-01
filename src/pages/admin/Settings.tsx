@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { callFn, supabase, uploadClubImage } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
 import { DEFAULT_TZ, TIME_ZONES, centsToDollars, dollarsToCents, formatMoney } from '../../lib/format'
-import { SOCIALS, normalizeSocial, type SocialKey } from '../../lib/social'
+import { SOCIALS, normalizeSocial, parseXPost, type SocialKey } from '../../lib/social'
 import { BrandPreview, ColorField, ImagePicker } from '../../components/Branding'
 import { Crest, Empty, ErrorNote, Field, Spinner, Toggle, useAsync } from '../../components/ui'
 
@@ -522,7 +522,7 @@ function TicketTypes() {
   )
 }
 
-/* ---------- Social links, YouTube feed (Watch tab); an X link adds the Updates tab ---------- */
+/* ---------- Social links, YouTube feed (Watch tab) and chosen X posts (Updates tab) ---------- */
 
 function SocialTab() {
   const { clubId, data, loading, reload } = useClubRows()
@@ -531,10 +531,13 @@ function SocialTab() {
   const [error, setError] = useState<string | null>(null)
   const [ytInput, setYtInput] = useState('')
   const [ytBusy, setYtBusy] = useState(false)
+  const [post, setPost] = useState('')
+  const [posts, setPosts] = useState<string[]>([])
 
   useEffect(() => {
     if (!data?.settings) return
     setLinks((data.settings.social_links as Record<string, string>) ?? {})
+    setPosts(Array.isArray(data.settings.x_posts) ? data.settings.x_posts : [])
   }, [data])
   if (loading || !data) return <Spinner />
   const connected = data.settings?.youtube_channel_id as string | null
@@ -586,11 +589,29 @@ function SocialTab() {
     setYtBusy(false)
   }
 
+  async function savePosts(next: string[]) {
+    const { error } = await supabase.from('club_settings').update({ x_posts: next }).eq('club_id', clubId)
+    if (error) return setError(error.message)
+    setPosts(next)
+  }
+
+  async function addPost() {
+    setError(null)
+    setMsg(null)
+    const p = parseXPost(post)
+    if (!p) return setError('Paste the full link to a post on X, for example https://x.com/yourclub/status/1234567890')
+    if (posts.includes(p.url)) return setError('That post is already added.')
+    if (posts.length >= 10) return setError('You can show up to 10 posts. Remove one first.')
+    await savePosts([p.url, ...posts])
+    setPost('')
+    setMsg('Added. An Updates tab now shows on your club page.')
+  }
+
   return (
     <div className="space-y-4">
       <div className="card space-y-3">
         <h2 className="h2">Social links</h2>
-        <p className="text-sm text-slate-500">Shown as buttons on your club page. Paste a link or just your handle. Adding your <strong>X</strong> account also adds an <strong>Updates</strong> tab that shows your latest posts automatically.</p>
+        <p className="text-sm text-slate-500">Shown as buttons on your club page. Paste a link or just your handle.</p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {SOCIALS.map((s) => (
             <Field key={s.key} label={s.label}>
@@ -616,6 +637,28 @@ function SocialTab() {
             </Field>
             <button className="btn-primary" onClick={connectYoutube} disabled={ytBusy}>{ytBusy ? 'Connecting…' : 'Connect YouTube'}</button>
           </div>
+        )}
+      </div>
+
+      <div className="card space-y-3">
+        <h2 className="h2">Updates from X</h2>
+        <p className="text-sm text-slate-500">
+          Pick the posts you want fans to see. They appear on an <strong>Updates</strong> tab on your club page. On x.com, open a post, tap the share
+          icon, choose Copy link, and paste the full link here. Open it in a browser, not inside the X app, so the link is the full x.com address.
+        </p>
+        <div className="flex gap-2">
+          <input className="input" placeholder="https://x.com/yourclub/status/…" value={post} onChange={(e) => setPost(e.target.value)} />
+          <button className="btn-primary shrink-0" onClick={addPost}>Add</button>
+        </div>
+        {posts.length > 0 && (
+          <ul className="divide-y divide-slate-100">
+            {posts.map((u) => (
+              <li key={u} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <a href={u} target="_blank" rel="noreferrer" className="min-w-0 truncate text-brand underline">{u.replace('https://x.com/', '')}</a>
+                <button className="min-h-[40px] shrink-0 font-semibold text-red-600" onClick={() => savePosts(posts.filter((x) => x !== u))}>Remove</button>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
 
