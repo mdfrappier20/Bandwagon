@@ -67,7 +67,7 @@ export default function Landing() {
       {/* Clubs */}
       <section className="bg-white px-4 py-12 sm:py-16">
         <div className="mx-auto max-w-5xl">
-          <p className="text-sm font-bold uppercase tracking-wide text-brand">For clubs, teams and players</p>
+          <p className="text-sm font-bold uppercase tracking-wide text-brand">For clubs</p>
           <h2 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">Run game day without the spreadsheet</h2>
           <p className="mt-2 max-w-2xl text-slate-600">
             Everything a volunteer-run club needs to sell tickets and get fans through the gate, set up in an afternoon.
