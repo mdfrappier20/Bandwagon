@@ -1,3 +1,4 @@
+import { useAuth } from '../../lib/auth'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { callFn, supabase } from '../../lib/supabase'
@@ -95,6 +96,8 @@ export function Checkout() {
 export function CheckoutSuccess() {
   const [params] = useSearchParams()
   const sessionId = params.get('session_id')
+  const planId = params.get('kind') === 'membership' ? params.get('plan') : null
+  const { user } = useAuth()
   const [order, setOrder] = useState<any>(null)
   const [waited, setWaited] = useState(false)
 
@@ -105,7 +108,9 @@ export function CheckoutSuccess() {
     let stop = false
     const poll = async () => {
       // The order is created by the payment webhook, which can take a few seconds.
-      const { data } = await supabase.from('orders').select('id, order_number, total_cents').eq('provider_session_id', sessionId).maybeSingle()
+      const { data } = planId
+        ? await supabase.from('memberships').select('id').eq('plan_id', planId).eq('user_id', user?.id ?? '').in('status', ['active', 'past_due']).limit(1).maybeSingle()
+        : await supabase.from('orders').select('id, order_number, total_cents').eq('provider_session_id', sessionId).maybeSingle()
       if (stop) return
       if (data) return setOrder(data)
       if (++tries > 20) return setWaited(true)
@@ -115,7 +120,33 @@ export function CheckoutSuccess() {
     return () => {
       stop = true
     }
-  }, [sessionId])
+  }, [sessionId, planId, user?.id])
+
+  if (planId) {
+    return (
+      <div className="page max-w-lg space-y-4 text-center">
+        {order ? (
+          <>
+            <img src="/logo-mark.png" alt="" className="mx-auto h-16 w-16" />
+            <h1 className="h1">Welcome aboard!</h1>
+            <p className="text-slate-600">Your membership is active. It renews once a year, and you can manage it from the club page.</p>
+            <Link to="/following" className="btn-primary w-full py-3">Back to my clubs</Link>
+          </>
+        ) : waited ? (
+          <>
+            <h1 className="h1">Payment received</h1>
+            <p className="text-slate-600">Your membership is still being set up. Check the club page in a minute.</p>
+            <Link to="/following" className="btn-primary w-full">Back to my clubs</Link>
+          </>
+        ) : (
+          <>
+            <h1 className="h1">Finishing up…</h1>
+            <p className="text-slate-600">Confirming your membership.</p>
+          </>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className="page max-w-lg space-y-4 text-center">

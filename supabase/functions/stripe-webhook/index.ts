@@ -16,6 +16,50 @@ async function sendTicketEmail(orderId: string) {
   }
 }
 
+
+const statusOf = (st: string): string | null =>
+  st === 'active' || st === 'trialing' ? 'active' : st === 'past_due' || st === 'unpaid' ? 'past_due' : st === 'canceled' ? 'cancelled' : st === 'incomplete_expired' ? 'expired' : null
+
+// Reads the subscription from Stripe (the source of truth), then updates our membership row and, for a paid invoice, records it once.
+async function syncMembership(account: string | undefined, subId: string, invoiceId?: string | null, buyerEmail?: string | null) {
+  const key = Deno.env.get('STRIPE_SECRET_KEY')
+  if (!key || !subId) return
+  const headers: Record<string, string> = { Authorization: `Bearer ${key}` }
+  if (account) headers['Stripe-Account'] = account
+  const res = await fetch(`https://api.stripe.com/v1/subscriptions/${subId}`, { headers })
+  const sub = await res.json()
+  if (!res.ok) throw new Error(`Stripe subscription lookup failed: ${sub?.error?.message ?? res.status}`)
+  const m = sub.metadata ?? {}
+  if (m.kind !== 'membership' || !m.club_id || !m.membership_plan_id || !m.buyer_id) return
+  const status = statusOf(sub.status)
+  if (!status) return
+  const end = sub.current_period_end ?? sub.items?.data?.[0]?.current_period_end
+  const { data: profile } = await admin.from('profiles').select('full_name, email').eq('id', m.buyer_id).maybeSingle()
+  const { error } = await admin.rpc('apply_membership_event', {
+    p: {
+      club_id: m.club_id,
+      plan_id: m.membership_plan_id,
+      user_id: m.buyer_id,
+      subscription_id: sub.id,
+      status,
+      period_end: end ? new Date(end * 1000).toISOString() : null,
+      cancel_at_period_end: !!sub.cancel_at_period_end,
+      invoice_id: invoiceId ?? null,
+      name: m.plan_name ?? 'Membership',
+      currency: sub.currency,
+      subtotal_cents: Number(m.subtotal),
+      booking_fee_cents: Number(m.booking_fee),
+      platform_fee_cents: Number(m.platform_fee),
+      fee_mode: m.fee_mode,
+      fee_waived: m.fee_waived === 'true',
+      fee_bps: Number(m.fee_bps),
+      buyer_email: buyerEmail ?? profile?.email ?? null,
+      buyer_name: profile?.full_name ?? null,
+    },
+  })
+  if (error) throw new Error(`apply_membership_event failed: ${error.message}`)
+}
+
 async function verifySignature(payload: string, header: string, secret: string): Promise<boolean> {
   const t = header.split(',').find((p) => p.startsWith('t='))?.slice(2)
   const sigs = header.split(',').filter((p) => p.startsWith('v1=')).map((p) => p.slice(3))
@@ -50,7 +94,9 @@ Deno.serve(async (req) => {
     if (event.type === 'checkout.session.completed') {
       const s = event.data.object
       const m = s.metadata ?? {}
-      if (s.payment_status === 'paid' && m.kind === 'season_pass' && m.club_id && m.season_pass_id && m.buyer_id) {
+      if (s.mode === 'subscription' && m.kind === 'membership') {
+        if (s.payment_status === 'paid' && s.subscription) await syncMembership(event.account, s.subscription, s.invoice, s.customer_details?.email ?? s.customer_email)
+      } else if (s.payment_status === 'paid' && m.kind === 'season_pass' && m.club_id && m.season_pass_id && m.buyer_id) {
         const { data: profile } = await admin.from('profiles').select('full_name, email').eq('id', m.buyer_id).maybeSingle()
         const { data: orderId, error } = await admin.rpc('fulfill_season_pass', {
           p: {
@@ -109,6 +155,12 @@ Deno.serve(async (req) => {
         if (orderId) await sendTicketEmail(orderId)
         if (s.amount_total !== Number(m.subtotal) + Number(m.booking_fee)) console.error('Amount mismatch on session', s.id)
       }
+    } else if (event.type === 'invoice.paid') {
+      const inv = event.data.object
+      const subId = inv.subscription ?? inv.parent?.subscription_details?.subscription
+      if (subId && inv.amount_paid > 0) await syncMembership(event.account, subId, inv.id, inv.customer_email)
+    } else if (event.type === 'customer.subscription.updated' || event.type === 'customer.subscription.deleted') {
+      await syncMembership(event.account, event.data.object.id)
     } else if (event.type === 'account.updated') {
       const a = event.data.object
       await admin.from('club_billing').update({ stripe_charges_enabled: !!a.charges_enabled }).eq('stripe_account_id', a.id)

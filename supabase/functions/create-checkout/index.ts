@@ -38,15 +38,31 @@ Deno.serve(async (req) => {
     const stripeKey = Deno.env.get('STRIPE_SECRET_KEY')
     if (!stripeKey) throw new HttpError(503, 'Payments are not switched on yet.')
 
-    const { game_id, lines, return_url, season_pass_id } = await req.json()
+    const { game_id, lines, return_url, season_pass_id, membership_plan_id } = await req.json()
     const isSeason = !!season_pass_id
+    const isMember = !!membership_plan_id
     let clubId: string
     let label: string
     let subtotal = 0
     const items: { id: string; name: string; qty: number; price: number }[] = []
     let currency = 'usd'
 
-    if (isSeason) {
+    if (isMember) {
+      const { data: plan } = await admin
+        .from('membership_plans')
+        .select('id, club_id, name, price_cents, active, clubs(name, status)')
+        .eq('id', membership_plan_id)
+        .maybeSingle()
+      if (!plan || !plan.active || (plan as any).clubs?.status !== 'active') throw new HttpError(400, "This membership isn't available.")
+      const { data: cs } = await admin.from('club_settings').select('memberships_on_sale').eq('club_id', plan.club_id).maybeSingle()
+      if (!cs?.memberships_on_sale) throw new HttpError(400, "Memberships aren't on sale yet.")
+      const { data: have } = await admin.from('memberships').select('id').eq('plan_id', plan.id).eq('user_id', user.id).in('status', ['active', 'past_due']).limit(1)
+      if (have?.length) throw new HttpError(400, "You're already a member. You can manage it from the club page.")
+      clubId = plan.club_id
+      label = (plan as any).clubs?.name ?? 'Membership'
+      subtotal = plan.price_cents
+      items.push({ id: plan.id, name: plan.name, qty: 1, price: plan.price_cents })
+    } else if (isSeason) {
       const { data: pass } = await admin
         .from('season_passes')
         .select('id, club_id, name, price_cents, active, sale_starts_at, sale_ends_at, clubs(name, status)')
@@ -110,9 +126,9 @@ Deno.serve(async (req) => {
 
     const origin = siteOrigin(return_url ?? '')
     const body = new URLSearchParams()
-    body.set('mode', 'payment')
-    body.set('success_url', `${origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}`)
-    body.set('cancel_url', isSeason ? `${origin}/` : `${origin}/checkout`)
+    body.set('mode', isMember ? 'subscription' : 'payment')
+    body.set('success_url', isMember ? `${origin}/checkout/success?kind=membership&plan=${items[0].id}&session_id={CHECKOUT_SESSION_ID}` : `${origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}`)
+    body.set('cancel_url', isSeason || isMember ? `${origin}/` : `${origin}/checkout`)
     if (user.email) body.set('customer_email', user.email)
     body.set('client_reference_id', user.id)
     items.forEach((it, i) => {
@@ -120,6 +136,7 @@ Deno.serve(async (req) => {
       body.set(`line_items[${i}][price_data][currency]`, currency)
       body.set(`line_items[${i}][price_data][unit_amount]`, String(it.price))
       body.set(`line_items[${i}][price_data][product_data][name]`, `${it.name} · ${label}`)
+      if (isMember) body.set(`line_items[${i}][price_data][recurring][interval]`, 'year')
     })
     if (bookingFee > 0) {
       const i = items.length
@@ -127,12 +144,16 @@ Deno.serve(async (req) => {
       body.set(`line_items[${i}][price_data][currency]`, currency)
       body.set(`line_items[${i}][price_data][unit_amount]`, String(bookingFee))
       body.set(`line_items[${i}][price_data][product_data][name]`, 'Booking fee')
+      if (isMember) body.set(`line_items[${i}][price_data][recurring][interval]`, 'year')
     }
-    if (platformFee > 0) body.set('payment_intent_data[application_fee_amount]', String(platformFee))
+    if (isMember) {
+      // Subscriptions take the platform fee as a percentage of every yearly invoice.
+      if (platformFee > 0) body.set('subscription_data[application_fee_percent]', String(Math.round((platformFee / total) * 10000) / 100))
+    } else if (platformFee > 0) body.set('payment_intent_data[application_fee_amount]', String(platformFee))
     const meta: Record<string, string> = {
       club_id: clubId,
-      kind: isSeason ? 'season_pass' : 'tickets',
-      ...(isSeason ? { season_pass_id: items[0].id, pass_name: items[0].name.slice(0, 200) } : { game_id, lines: items.map((it) => `${it.id}:${it.qty}:${it.price}`).join('|') }),
+      kind: isMember ? 'membership' : isSeason ? 'season_pass' : 'tickets',
+      ...(isMember ? { membership_plan_id: items[0].id, plan_name: items[0].name.slice(0, 200) } : isSeason ? { season_pass_id: items[0].id, pass_name: items[0].name.slice(0, 200) } : { game_id, lines: items.map((it) => `${it.id}:${it.qty}:${it.price}`).join('|') }),
       buyer_id: user.id,
       subtotal: String(subtotal),
       booking_fee: String(bookingFee),
@@ -143,7 +164,7 @@ Deno.serve(async (req) => {
     }
     for (const [k, v] of Object.entries(meta)) {
       body.set(`metadata[${k}]`, v)
-      body.set(`payment_intent_data[metadata][${k}]`, v)
+      body.set(isMember ? `subscription_data[metadata][${k}]` : `payment_intent_data[metadata][${k}]`, v)
     }
 
     const res = await fetch('https://api.stripe.com/v1/checkout/sessions', {

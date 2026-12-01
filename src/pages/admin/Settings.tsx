@@ -9,8 +9,8 @@ import { FACILITIES } from '../../lib/venue'
 import { RichEditor } from '../../components/RichText'
 import { Crest, Empty, ErrorNote, Field, Spinner, Toggle, useAsync } from '../../components/ui'
 
-type Tab = 'details' | 'branding' | 'teams' | 'tickets' | 'season' | 'venues' | 'sponsors' | 'social' | 'payments' | 'admin'
-const TABS: [Tab, string][] = [['details', 'Club details'], ['branding', 'Branding'], ['teams', 'Teams'], ['tickets', 'Ticket types'], ['season', 'Season tickets'], ['venues', 'Venues'], ['sponsors', 'Sponsors'], ['social', 'Social & feeds'], ['payments', 'Payments'], ['admin', 'Admin']]
+type Tab = 'details' | 'branding' | 'teams' | 'tickets' | 'season' | 'memberships' | 'venues' | 'sponsors' | 'social' | 'payments' | 'admin'
+const TABS: [Tab, string][] = [['details', 'Club details'], ['branding', 'Branding'], ['teams', 'Teams'], ['tickets', 'Ticket types'], ['season', 'Season tickets'], ['memberships', 'Memberships'], ['venues', 'Venues'], ['sponsors', 'Sponsors'], ['social', 'Social & feeds'], ['payments', 'Payments'], ['admin', 'Admin']]
 
 export default function Settings() {
   const [params, setParams] = useSearchParams()
@@ -31,6 +31,7 @@ export default function Settings() {
       {tab === 'teams' && <Teams />}
       {tab === 'tickets' && <TicketTypes />}
       {tab === 'season' && <SeasonTickets />}
+      {tab === 'memberships' && <Memberships />}
       {tab === 'venues' && <Venues />}
       {tab === 'sponsors' && <Sponsors />}
       {tab === 'social' && <SocialTab />}
@@ -753,6 +754,133 @@ function SeasonTickets() {
       <ErrorNote error={error} />
       {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
       <button className="btn-outline w-full" onClick={() => setRows((l) => [...(l ?? []), { key: `new-${Date.now()}`, name: '', price: '0.00', benefits: '', active: true }])}>+ Add season ticket</button>
+    </div>
+  )
+}
+
+
+/* ---------- Memberships: yearly subscription options, prices and benefits, plus the on-sale switch ---------- */
+
+interface MemberRow {
+  id?: string
+  key: string
+  name: string
+  price: string
+  benefits: string
+  active: boolean
+}
+
+function Memberships() {
+  const { activeClub } = useAuth()
+  const clubId = activeClub!.club_id
+  const [onSale, setOnSale] = useState<boolean | null>(null)
+  const [rows, setRows] = useState<MemberRow[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+
+  useEffect(() => {
+    ;(async () => {
+      const [s, p] = await Promise.all([
+        supabase.from('club_settings').select('memberships_on_sale').eq('club_id', clubId).maybeSingle(),
+        supabase.from('membership_plans').select('*').eq('club_id', clubId).order('sort_order').order('created_at'),
+      ])
+      if (s.error || p.error) return setError((s.error ?? p.error)!.message)
+      setOnSale(!!s.data?.memberships_on_sale)
+      setRows(
+        (p.data ?? []).map((r: any) => ({
+          id: r.id,
+          key: r.id,
+          name: r.name,
+          price: centsToDollars(r.price_cents),
+          benefits: r.benefits_html ?? '',
+          active: r.active,
+        })),
+      )
+    })()
+  }, [clubId])
+
+  const flash = (m: string) => {
+    setMsg(m)
+    setTimeout(() => setMsg(null), 4000)
+  }
+  const patch = (i: number, p: Partial<MemberRow>) => setRows((l) => (l ? l.map((x, j) => (j === i ? { ...x, ...p } : x)) : l))
+
+  async function toggleSale(v: boolean) {
+    setError(null)
+    const { error } = await supabase.from('club_settings').update({ memberships_on_sale: v }).eq('club_id', clubId)
+    if (error) return setError(error.message)
+    setOnSale(v)
+    flash(v ? 'Memberships are on sale.' : 'Memberships are off sale. Your options are saved.')
+  }
+
+  async function save(i: number) {
+    const r = rows![i]
+    setError(null)
+    if (!r.name.trim()) return setError('Give the membership a name.')
+    const row = {
+      club_id: clubId,
+      name: r.name.trim(),
+      price_cents: dollarsToCents(r.price),
+      benefits_html: r.benefits || null,
+      active: r.active,
+      sort_order: i,
+    }
+    const res = r.id
+      ? await supabase.from('membership_plans').update(row).eq('id', r.id).select('id').single()
+      : await supabase.from('membership_plans').insert(row).select('id').single()
+    if (res.error) return setError(res.error.message)
+    patch(i, { id: res.data.id })
+    flash(`${row.name} saved.`)
+  }
+
+  async function remove(i: number) {
+    const r = rows![i]
+    if (!r.id) return setRows((l) => l!.filter((_, j) => j !== i))
+    if (!window.confirm(`Delete "${r.name}"? This cannot be undone.`)) return
+    setError(null)
+    const { error } = await supabase.from('membership_plans').delete().eq('id', r.id)
+    if (error) return setError('This membership can\'t be deleted because people have joined. Turn off "Show on club page" instead.')
+    setRows((l) => l!.filter((_, j) => j !== i))
+  }
+
+  if (!rows || onSale === null) return error ? <ErrorNote error={error} /> : <Spinner />
+
+  return (
+    <div className="space-y-3">
+      <div className="card flex items-center justify-between gap-4">
+        <div>
+          <p className="font-bold">Memberships on sale</p>
+          <p className="text-sm text-slate-500">
+            {onSale
+              ? 'Fans can see and join your memberships on your club page.'
+              : 'Off. Your options stay saved, and your club page says memberships are not on sale yet.'}
+          </p>
+        </div>
+        <Toggle label="Memberships on sale" checked={onSale} onChange={toggleSale} />
+      </div>
+
+      {rows.length === 0 && <Empty title="No memberships yet">Add your first option below, for example "Supporter membership". Members are billed once a year until they cancel.</Empty>}
+
+      {rows.map((r, i) => (
+        <div key={r.key} className="card space-y-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Name"><input className="input" value={r.name} onChange={(e) => patch(i, { name: e.target.value })} /></Field>
+            <Field label="Price per year ($)"><input className="input" inputMode="decimal" value={r.price} onChange={(e) => patch(i, { price: e.target.value })} /></Field>
+          </div>
+          <RichEditor label="Benefits" value={r.benefits} onChange={(html) => patch(i, { benefits: html })} />
+          <div className="flex items-center justify-between gap-3">
+            <label className="flex items-center gap-2 text-sm">Show on club page <Toggle label={`${r.name || 'Membership'} shown`} checked={r.active} onChange={(v) => patch(i, { active: v })} /></label>
+            <div className="flex items-center gap-2">
+              <button className="min-h-[40px] px-2 text-sm font-semibold text-red-600" onClick={() => remove(i)}>Delete</button>
+              <button className="btn-primary min-h-[40px]" onClick={() => save(i)}>Save</button>
+            </div>
+          </div>
+        </div>
+      ))}
+
+      <ErrorNote error={error} />
+      {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
+      <button className="btn-outline w-full" onClick={() => setRows((l) => [...(l ?? []), { key: `new-${Date.now()}`, name: '', price: '0.00', benefits: '', active: true }])}>+ Add membership</button>
     </div>
   )
 }

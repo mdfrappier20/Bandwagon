@@ -21,13 +21,13 @@ export default function ClubPage() {
   const club = useAsync(async () => {
     const { data: c, error } = await supabase
       .from('clubs')
-      .select('*, club_settings(timezone, description, contact_email, website_url, address, refund_policy, social_links, youtube_channel_id, season_tickets_on_sale)')
+      .select('*, club_settings(timezone, description, contact_email, website_url, address, refund_policy, social_links, youtube_channel_id, season_tickets_on_sale, memberships_on_sale)')
       .eq('slug', slug)
       .eq('status', 'active')
       .maybeSingle()
     if (error) throw error
     if (!c) return null
-    const [{ data: games }, f, passes, venues, sponsors] = await Promise.all([
+    const [{ data: games }, f, passes, venues, sponsors, plans, mine] = await Promise.all([
       supabase
         .from('games')
         .select('id, title, opponent, opponent_logo_path, venue, starts_at, status, competition, is_home, club_teams(logo_path)')
@@ -39,16 +39,18 @@ export default function ClubPage() {
       supabase.from('season_passes').select('id, name, price_cents, benefits_html').eq('club_id', c.id).eq('active', true).order('sort_order').order('created_at'),
       supabase.from('club_venues').select('id, name, address, facilities, rules_html').eq('club_id', c.id).order('sort_order').order('created_at'),
       supabase.from('club_sponsors').select('id, name, logo_path, website_url').eq('club_id', c.id).order('sort_order').order('created_at'),
+      supabase.from('membership_plans').select('id, name, price_cents, benefits_html').eq('club_id', c.id).eq('active', true).order('sort_order').order('created_at'),
+      user ? supabase.from('memberships').select('id, plan_id, status, ends_at, cancel_at_period_end').eq('club_id', c.id).eq('user_id', user.id).in('status', ['active', 'past_due']) : Promise.resolve({ data: [] as any[] }),
     ])
     setFollowing(!!f.data)
-    return { club: c, games: games ?? [], passes: passes.data ?? [], venues: venues.data ?? [], sponsors: sponsors.data ?? [] }
+    return { club: c, games: games ?? [], passes: passes.data ?? [], venues: venues.data ?? [], sponsors: sponsors.data ?? [], plans: plans.data ?? [], mine: mine.data ?? [] }
   }, [slug, user?.id])
 
   if (club.loading) return <Spinner />
   if (club.error) return <div className="page"><ErrorNote error={club.error} /></div>
   if (!club.data) return <div className="page"><Empty title="Club not found" /></div>
 
-  const { club: c, games, passes, venues, sponsors } = club.data
+  const { club: c, games, passes, venues, sponsors, plans, mine } = club.data
   const tz = clubTz(c)
   const settings = Array.isArray(c.club_settings) ? c.club_settings[0] : c.club_settings
   const header = publicImage(c.header_image_path)
@@ -57,6 +59,7 @@ export default function ClubPage() {
   const website = safeWebsite(settings?.website_url)
   const tabs: [string, string][] = [['tickets', 'Games']]
   if (passes.length > 0) tabs.push(['season', 'Season Tickets'])
+  if (plans.length > 0) tabs.push(['memberships', 'Memberships'])
   if (venues.length > 0) tabs.push(['venue', 'Venue'])
   if (settings?.youtube_channel_id) tabs.push(['watch', 'YouTube'])
   const wanted = params.get('tab') ?? 'tickets'
@@ -148,6 +151,7 @@ export default function ClubPage() {
         )}
       </section>
 
+      {tab === 'memberships' && <MembershipsTab clubName={c.name} clubSlug={c.slug} tz={tz} onSale={!!settings?.memberships_on_sale} plans={plans} mine={mine} onChanged={club.reload} contactEmail={settings?.contact_email} website={website} />}
       {tab === 'venue' && <VenueTab venues={venues} />}
       {tab === 'season' && <SeasonTab clubName={c.name} clubSlug={c.slug} onSale={!!settings?.season_tickets_on_sale} passes={passes} contactEmail={settings?.contact_email} website={website} />}
       {tab === 'watch' && <WatchTab clubId={c.id} channelId={settings?.youtube_channel_id} youtubeUrl={links.youtube} />}
@@ -320,6 +324,101 @@ function SeasonTab({ clubName, clubSlug, onSale, passes, contactEmail, website }
       <ErrorNote error={error} />
       <p className="text-sm text-slate-600">
         You get a QR ticket for every game of the season, and new games are added to your account automatically.
+        {contactEmail && <> Questions? Email <a className="font-semibold text-brand underline" href={`mailto:${contactEmail}`}>{contactEmail}</a>.</>}
+        {!contactEmail && website && <> Questions? Visit <a className="font-semibold text-brand underline" href={website} target="_blank" rel="noopener noreferrer">their website</a>.</>}
+      </p>
+    </div>
+  )
+}
+
+function MembershipsTab({ clubName, clubSlug, tz, onSale, plans, mine, onChanged, contactEmail, website }: { clubName: string; clubSlug: string; tz: string; onSale: boolean; plans: any[]; mine: any[]; onChanged: () => void; contactEmail?: string | null; website: string | null }) {
+  const { user } = useAuth()
+  const nav = useNavigate()
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  async function join(id: string) {
+    if (!user) return nav(`/login?next=${encodeURIComponent(`/club/${clubSlug}?tab=memberships`)}`)
+    setBusy(id)
+    setError(null)
+    try {
+      const { url } = await callFn<{ url: string }>('create-checkout', { membership_plan_id: id, return_url: window.location.origin })
+      window.location.href = url
+    } catch (e: any) {
+      setError(e.message)
+      setBusy(null)
+    }
+  }
+  async function manage(membershipId: string, action: 'cancel' | 'resume') {
+    if (action === 'cancel' && !window.confirm('Stop renewing this membership? You keep it until the end of the year you have paid for.')) return
+    setBusy(membershipId)
+    setError(null)
+    try {
+      await callFn('manage-membership', { membership_id: membershipId, action })
+      onChanged()
+    } catch (e: any) {
+      setError(e.message)
+    }
+    setBusy(null)
+  }
+
+  if (!onSale && mine.length === 0) {
+    return (
+      <div className="page">
+        <Empty title="Memberships are not on sale yet">Follow {clubName} to hear when they open.</Empty>
+      </div>
+    )
+  }
+  return (
+    <div className="page space-y-4">
+      <h2 className="h2">Memberships</h2>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {plans.map((p) => {
+          const own = mine.find((m) => m.plan_id === p.id)
+          return (
+            <div key={p.id} className="card flex min-w-0 flex-col gap-3">
+              <div>
+                <h3 className="text-lg font-extrabold">{p.name}</h3>
+                <p className="text-2xl font-extrabold text-brand">
+                  {formatMoney(p.price_cents)} <span className="text-base font-semibold text-slate-500">/ year</span>
+                </p>
+              </div>
+              {own ? (
+                <div className="space-y-2 rounded-xl bg-slate-50 p-3 text-sm">
+                  <p className="font-bold text-green-700">You're a member{own.status === 'past_due' ? ' (payment overdue)' : ''}</p>
+                  {own.ends_at && (
+                    <p className="text-slate-600">
+                      {own.cancel_at_period_end ? 'Ends' : 'Renews'} {new Date(own.ends_at).toLocaleDateString('en-US', { timeZone: tz, dateStyle: 'medium' })}
+                    </p>
+                  )}
+                  <button className="min-h-[40px] font-semibold text-brand underline" disabled={busy !== null} onClick={() => manage(own.id, own.cancel_at_period_end ? 'resume' : 'cancel')}>
+                    {own.cancel_at_period_end ? 'Keep my membership' : 'Stop renewing'}
+                  </button>
+                </div>
+              ) : onSale ? (
+                <button className="btn-primary w-full" onClick={() => join(p.id)} disabled={busy !== null}>
+                  {busy === p.id ? 'Opening checkout…' : 'Join'}
+                </button>
+              ) : (
+                <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">Memberships are not on sale yet.</p>
+              )}
+              {!isBlankRich(p.benefits_html) && (
+                <details className="group border-t border-slate-200 pt-3">
+                  <summary className="flex min-h-[40px] cursor-pointer list-none items-center justify-between text-sm font-semibold text-brand [&::-webkit-details-marker]:hidden">
+                    <span className="group-open:hidden">View benefits</span>
+                    <span className="hidden group-open:inline">Hide benefits</span>
+                    <span aria-hidden className="text-lg leading-none transition-transform group-open:rotate-180">⌄</span>
+                  </summary>
+                  <RichView html={p.benefits_html} className="mt-2 text-[15px] text-slate-700" />
+                </details>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      <ErrorNote error={error} />
+      <p className="text-sm text-slate-600">
+        Memberships renew once a year until you stop them.
         {contactEmail && <> Questions? Email <a className="font-semibold text-brand underline" href={`mailto:${contactEmail}`}>{contactEmail}</a>.</>}
         {!contactEmail && website && <> Questions? Visit <a className="font-semibold text-brand underline" href={website} target="_blank" rel="noopener noreferrer">their website</a>.</>}
       </p>
