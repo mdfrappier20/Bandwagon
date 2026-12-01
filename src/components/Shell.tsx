@@ -127,6 +127,7 @@ export function FanLayout() {
             ) : (
               <>
                 <NavLink to="/" end className={link}>Home</NavLink>
+                {user && <NavLink to="/following" className={link}>Following</NavLink>}
                 <NavLink to="/wallet" className={link}>My tickets</NavLink>
               </>
             )}
@@ -148,6 +149,7 @@ export function FanLayout() {
       {!sales && (
         <nav className="safe-bottom fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-200 bg-white sm:hidden" aria-label="Main">
           <NavLink to="/" end className={tab}>Home</NavLink>
+          {user && <NavLink to="/following" className={tab}>Following</NavLink>}
           <NavLink to="/wallet" className={tab}>Tickets</NavLink>
           <NavLink to={user ? '/account' : '/login'} className={tab}>Account</NavLink>
         </nav>

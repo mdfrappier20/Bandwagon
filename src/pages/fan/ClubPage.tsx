@@ -33,7 +33,7 @@ export default function ClubPage() {
         .neq('status', 'draft')
         .gte('starts_at', new Date(Date.now() - 6 * 3600 * 1000).toISOString())
         .order('starts_at'),
-      user ? supabase.from('club_follows').select('club_id').eq('club_id', c.id).maybeSingle() : Promise.resolve({ data: null }),
+      user ? supabase.from('club_follows').select('club_id').eq('club_id', c.id).eq('user_id', user.id).maybeSingle() : Promise.resolve({ data: null }),
     ])
     setFollowing(!!f.data)
     return { club: c, games: games ?? [] }
@@ -59,7 +59,7 @@ export default function ClubPage() {
   async function toggleFollow() {
     if (!user) return nav(`/login?next=/club/${slug}`)
     if (following) {
-      await supabase.from('club_follows').delete().eq('club_id', c.id)
+      await supabase.from('club_follows').delete().eq('club_id', c.id).eq('user_id', user.id)
       setFollowing(false)
     } else {
       await supabase.from('club_follows').insert({ club_id: c.id })
