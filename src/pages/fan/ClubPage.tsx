@@ -8,6 +8,7 @@ import { fmtDate, fmtMonth, fmtTime, formatMoney } from '../../lib/format'
 import { useAuth } from '../../lib/auth'
 import { SocialIcon } from '../../components/SocialIcon'
 import { RichView, isBlankRich } from '../../components/RichText'
+import { FACILITIES, FacilityIcon } from '../../lib/venue'
 import { Crest, Empty, ErrorNote, Matchup, Modal, Spinner, useAsync } from '../../components/ui'
 
 export default function ClubPage() {
@@ -26,7 +27,7 @@ export default function ClubPage() {
       .maybeSingle()
     if (error) throw error
     if (!c) return null
-    const [{ data: games }, f, passes] = await Promise.all([
+    const [{ data: games }, f, passes, venues] = await Promise.all([
       supabase
         .from('games')
         .select('id, title, opponent, opponent_logo_path, venue, starts_at, status, competition, is_home, club_teams(logo_path)')
@@ -36,16 +37,17 @@ export default function ClubPage() {
         .order('starts_at'),
       user ? supabase.from('club_follows').select('club_id').eq('club_id', c.id).eq('user_id', user.id).maybeSingle() : Promise.resolve({ data: null }),
       supabase.from('season_passes').select('id, name, price_cents, benefits_html').eq('club_id', c.id).eq('active', true).order('sort_order').order('created_at'),
+      supabase.from('club_venues').select('id, name, address, facilities, rules_html').eq('club_id', c.id).order('sort_order').order('created_at'),
     ])
     setFollowing(!!f.data)
-    return { club: c, games: games ?? [], passes: passes.data ?? [] }
+    return { club: c, games: games ?? [], passes: passes.data ?? [], venues: venues.data ?? [] }
   }, [slug, user?.id])
 
   if (club.loading) return <Spinner />
   if (club.error) return <div className="page"><ErrorNote error={club.error} /></div>
   if (!club.data) return <div className="page"><Empty title="Club not found" /></div>
 
-  const { club: c, games, passes } = club.data
+  const { club: c, games, passes, venues } = club.data
   const tz = clubTz(c)
   const settings = Array.isArray(c.club_settings) ? c.club_settings[0] : c.club_settings
   const header = publicImage(c.header_image_path)
@@ -55,6 +57,7 @@ export default function ClubPage() {
   const website = safeWebsite(settings?.website_url)
   const tabs: [string, string][] = [['tickets', 'Games']]
   if (passes.length > 0) tabs.push(['season', 'Season Tickets'])
+  if (venues.length > 0) tabs.push(['venue', 'Venue'])
   if (settings?.youtube_channel_id) tabs.push(['watch', 'Watch'])
   if (xFeed) tabs.push(['updates', 'Updates'])
   const wanted = params.get('tab') ?? 'tickets'
@@ -146,6 +149,7 @@ export default function ClubPage() {
         )}
       </section>
 
+      {tab === 'venue' && <VenueTab venues={venues} />}
       {tab === 'season' && <SeasonTab clubName={c.name} onSale={!!settings?.season_tickets_on_sale} passes={passes} contactEmail={settings?.contact_email} website={website} />}
       {tab === 'watch' && <WatchTab clubId={c.id} channelId={settings?.youtube_channel_id} youtubeUrl={links.youtube} />}
       {tab === 'updates' && xFeed && <UpdatesTab clubId={c.id} feed={xFeed} />}
@@ -357,6 +361,58 @@ function SeasonTab({ clubName, onSale, passes, contactEmail, website }: { clubNa
           )}
         </p>
       )}
+    </div>
+  )
+}
+
+
+function VenueTab({ venues }: { venues: any[] }) {
+  return (
+    <div className="page space-y-6">
+      {venues.map((v) => {
+        const offered = FACILITIES.filter((f) => (v.facilities ?? []).includes(f.key))
+        return (
+          <section key={v.id} className="card min-w-0 space-y-4">
+            <div>
+              <h2 className="text-xl font-extrabold">{v.name}</h2>
+              {v.address && <p className="text-slate-600">{v.address}</p>}
+            </div>
+            {v.address && (
+              <div className="space-y-2">
+                <iframe
+                  title={`Map of ${v.name}`}
+                  className="h-64 w-full rounded-xl border-0 sm:h-80"
+                  loading="lazy"
+                  referrerPolicy="no-referrer-when-downgrade"
+                  src={`https://www.google.com/maps?q=${encodeURIComponent(`${v.name} ${v.address}`)}&output=embed`}
+                />
+                <a className="inline-block text-sm font-semibold text-brand underline" target="_blank" rel="noopener noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${v.name} ${v.address}`)}`}>
+                  Get directions
+                </a>
+              </div>
+            )}
+            {offered.length > 0 && (
+              <div>
+                <h3 className="mb-2 font-bold">Services offered</h3>
+                <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {offered.map((f) => (
+                    <li key={f.key} className="flex min-w-0 items-center gap-2.5 rounded-xl bg-slate-50 px-3 py-2.5 text-sm font-medium">
+                      <FacilityIcon icon={f.icon} className="h-6 w-6 shrink-0 text-brand" />
+                      <span className="min-w-0">{f.label}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {!isBlankRich(v.rules_html) && (
+              <div>
+                <h3 className="mb-1 font-bold">Venue rules</h3>
+                <RichView html={v.rules_html} className="text-[15px] text-slate-700" />
+              </div>
+            )}
+          </section>
+        )
+      })}
     </div>
   )
 }

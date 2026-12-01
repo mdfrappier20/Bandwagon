@@ -5,11 +5,12 @@ import { useAuth } from '../../lib/auth'
 import { DEFAULT_TZ, TIME_ZONES, centsToDollars, dollarsToCents, formatMoney } from '../../lib/format'
 import { SOCIALS, normalizeSocial, parseXTimeline, type SocialKey } from '../../lib/social'
 import { BrandPreview, ColorField, ImagePicker } from '../../components/Branding'
+import { FACILITIES } from '../../lib/venue'
 import { RichEditor } from '../../components/RichText'
 import { Crest, Empty, ErrorNote, Field, Spinner, Toggle, useAsync } from '../../components/ui'
 
-type Tab = 'details' | 'branding' | 'teams' | 'tickets' | 'season' | 'social' | 'payments' | 'admin'
-const TABS: [Tab, string][] = [['details', 'Club details'], ['branding', 'Branding'], ['teams', 'Teams'], ['tickets', 'Ticket types'], ['season', 'Season tickets'], ['social', 'Social & feeds'], ['payments', 'Payments'], ['admin', 'Admin']]
+type Tab = 'details' | 'branding' | 'teams' | 'tickets' | 'season' | 'venues' | 'social' | 'payments' | 'admin'
+const TABS: [Tab, string][] = [['details', 'Club details'], ['branding', 'Branding'], ['teams', 'Teams'], ['tickets', 'Ticket types'], ['season', 'Season tickets'], ['venues', 'Venues'], ['social', 'Social & feeds'], ['payments', 'Payments'], ['admin', 'Admin']]
 
 export default function Settings() {
   const [params, setParams] = useSearchParams()
@@ -30,6 +31,7 @@ export default function Settings() {
       {tab === 'teams' && <Teams />}
       {tab === 'tickets' && <TicketTypes />}
       {tab === 'season' && <SeasonTickets />}
+      {tab === 'venues' && <Venues />}
       {tab === 'social' && <SocialTab />}
       {tab === 'payments' && <Payments />}
       {tab === 'admin' && <AdminTab />}
@@ -800,6 +802,107 @@ function SeasonTickets() {
       <ErrorNote error={error} />
       {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
       <button className="btn-outline w-full" onClick={() => setRows((l) => [...(l ?? []), { key: `new-${Date.now()}`, name: '', price: '0.00', benefits: '', active: true }])}>+ Add season ticket</button>
+    </div>
+  )
+}
+
+
+/* ---------- Venues: name, address, services offered and rules ---------- */
+
+interface VenueRow {
+  id?: string
+  key: string
+  name: string
+  address: string
+  facilities: string[]
+  rules: string
+}
+
+function Venues() {
+  const { activeClub } = useAuth()
+  const clubId = activeClub!.club_id
+  const [rows, setRows] = useState<VenueRow[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+
+  useEffect(() => {
+    supabase.from('club_venues').select('*').eq('club_id', clubId).order('sort_order').order('created_at').then(({ data, error }) => {
+      if (error) return setError(error.message)
+      setRows((data ?? []).map((r: any) => ({ id: r.id, key: r.id, name: r.name, address: r.address ?? '', facilities: r.facilities ?? [], rules: r.rules_html ?? '' })))
+    })
+  }, [clubId])
+
+  const flash = (m: string) => {
+    setMsg(m)
+    setTimeout(() => setMsg(null), 4000)
+  }
+  const patch = (i: number, p: Partial<VenueRow>) => setRows((l) => (l ? l.map((x, j) => (j === i ? { ...x, ...p } : x)) : l))
+  const tick = (i: number, k: string) => {
+    const cur = rows![i].facilities
+    patch(i, { facilities: cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k] })
+  }
+
+  async function save(i: number) {
+    const r = rows![i]
+    setError(null)
+    if (!r.name.trim()) return setError('Give the venue a name.')
+    const row = {
+      club_id: clubId,
+      name: r.name.trim(),
+      address: r.address.trim() || null,
+      facilities: r.facilities,
+      rules_html: r.rules || null,
+      sort_order: i,
+    }
+    const res = r.id
+      ? await supabase.from('club_venues').update(row).eq('id', r.id).select('id').single()
+      : await supabase.from('club_venues').insert(row).select('id').single()
+    if (res.error) return setError(res.error.message)
+    patch(i, { id: res.data.id })
+    flash(`${row.name} saved.`)
+  }
+
+  async function remove(i: number) {
+    const r = rows![i]
+    if (!r.id) return setRows((l) => l!.filter((_, j) => j !== i))
+    if (!window.confirm(`Delete "${r.name}"? This cannot be undone.`)) return
+    const { error } = await supabase.from('club_venues').delete().eq('id', r.id)
+    if (error) return setError(error.message)
+    setRows((l) => l!.filter((_, j) => j !== i))
+  }
+
+  if (!rows) return error ? <ErrorNote error={error} /> : <Spinner />
+
+  return (
+    <div className="space-y-3">
+      {rows.length === 0 && <Empty title="No venues yet">Add the grounds where you play. Fans see them on a Venue tab on your club page.</Empty>}
+      {rows.map((r, i) => (
+        <div key={r.key} className="card space-y-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Venue name"><input className="input" value={r.name} onChange={(e) => patch(i, { name: e.target.value })} /></Field>
+            <Field label="Address"><input className="input" value={r.address} placeholder="Street, city, state" onChange={(e) => patch(i, { address: e.target.value })} /></Field>
+          </div>
+          <div>
+            <span className="label">Available facilities</span>
+            <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+              {FACILITIES.map((f) => (
+                <label key={f.key} className="flex min-h-[40px] cursor-pointer items-center gap-3 text-[15px]">
+                  <input type="checkbox" className="h-5 w-5 rounded border-slate-300 accent-brand" checked={r.facilities.includes(f.key)} onChange={() => tick(i, f.key)} />
+                  {f.label}
+                </label>
+              ))}
+            </div>
+          </div>
+          <RichEditor label="Venue rules" value={r.rules} onChange={(html) => patch(i, { rules: html })} />
+          <div className="flex items-center justify-end gap-2">
+            <button className="min-h-[40px] px-2 text-sm font-semibold text-red-600" onClick={() => remove(i)}>Delete</button>
+            <button className="btn-primary min-h-[40px]" onClick={() => save(i)}>Save</button>
+          </div>
+        </div>
+      ))}
+      <ErrorNote error={error} />
+      {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
+      <button className="btn-outline w-full" onClick={() => setRows((l) => [...(l ?? []), { key: `new-${Date.now()}`, name: '', address: '', facilities: [], rules: '' }])}>+ Add venue</button>
     </div>
   )
 }
