@@ -1,11 +1,3 @@
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field label="Single-game ticket discount (%)" hint="Percent off single-game tickets for members. 0 for none.">
-              <input className="input" inputMode="numeric" placeholder="0" value={r.discount} onChange={(e) => patch(i, { discount: e.target.value.replace(/[^0-9]/g, '') })} />
-            </Field>
-            <Field label="Season tickets included" hint="Seats added to the member's wallet for every game, including games added later. 0 for none.">
-              <input className="input" inputMode="numeric" placeholder="0" value={r.seats} onChange={(e) => patch(i, { seats: e.target.value.replace(/[^0-9]/g, '') })} />
-            </Field>
-          </div>
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { callFn, publicImage, supabase, uploadClubImage } from '../../lib/supabase'
@@ -885,7 +877,14 @@ function Memberships() {
             <Field label="Name"><input className="input" value={r.name} onChange={(e) => patch(i, { name: e.target.value })} /></Field>
             <Field label="Price per year ($)"><input className="input" inputMode="decimal" value={r.price} onChange={(e) => patch(i, { price: e.target.value })} /></Field>
           </div>
-          <Field label="Single-game ticket discount for members (%)"><input className="input" inputMode="numeric" placeholder="0" value={r.discount} onChange={(e) => patch(i, { discount: e.target.value.replace(/[^0-9]/g, '') })} /></Field>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Single-game ticket discount (%)" hint="Percent off single-game tickets for members. 0 for none.">
+              <input className="input" inputMode="numeric" placeholder="0" value={r.discount} onChange={(e) => patch(i, { discount: e.target.value.replace(/[^0-9]/g, '') })} />
+            </Field>
+            <Field label="Season tickets included" hint="Seats added to the member's wallet for every game, including games added later. 0 for none.">
+              <input className="input" inputMode="numeric" placeholder="0" value={r.seats} onChange={(e) => patch(i, { seats: e.target.value.replace(/[^0-9]/g, '') })} />
+            </Field>
+          </div>
           <RichEditor label="Benefits" value={r.benefits} onChange={(html) => patch(i, { benefits: html })} />
           <div className="flex items-center justify-between gap-3">
             <label className="flex items-center gap-2 text-sm">Show on club page <Toggle label={`${r.name || 'Membership'} shown`} checked={r.active} onChange={(v) => patch(i, { active: v })} /></label>
