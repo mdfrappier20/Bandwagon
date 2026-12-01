@@ -94,7 +94,7 @@ export default function HQClubDetail() {
       <section className="card space-y-3">
         <h2 className="h2">Bandwagon fee for this club</h2>
         <p className="text-sm text-slate-500">The club chose to {billing?.fee_mode === 'pass_on' ? 'pass the fee on to fans' : 'absorb the fee'}. Only you can change the rate or waive it.</p>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Fee rate (%)"><input className="input" inputMode="decimal" value={pct} onChange={(e) => setPct(e.target.value)} disabled={waived} /></Field>
           <div>
             <span className="label">Waive the fee</span>

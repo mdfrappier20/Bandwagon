@@ -48,7 +48,7 @@ export function Crest({ path, name, size = 40 }: { path?: string | null; name: s
     .slice(0, 2)
     .toUpperCase()
   return url ? (
-    <img src={url} alt={`${name} crest`} style={{ width: size, height: size }} className="rounded-full bg-white object-contain" />
+    <img src={url} alt={`${name} crest`} style={{ width: size, height: size }} className="shrink-0 rounded-full bg-white object-contain" />
   ) : (
     <div
       style={{ width: size, height: size }}

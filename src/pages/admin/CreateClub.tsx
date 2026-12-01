@@ -111,7 +111,7 @@ export default function CreateClub() {
       <section className="card space-y-4">
         <h2 className="h2">Your brand</h2>
         <p className="text-sm text-slate-500">Your colours and crest brand your club page, tickets and admin screens.</p>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <ColorField label="Primary colour" value={f.primary} onChange={(v) => set('primary', v)} />
           <ColorField label="Secondary colour" value={f.secondary} onChange={(v) => set('secondary', v)} />
         </div>

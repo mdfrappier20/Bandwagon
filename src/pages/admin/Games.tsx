@@ -252,7 +252,7 @@ export function GameEdit() {
             <p className="text-sm text-slate-500">You haven't added any teams yet. <Link to="/admin/settings?tab=teams" className="font-semibold text-brand">Add teams in Settings</Link> to choose one here.</p>
           )}
         </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Home or away" hint="Is your team at home or away for this match?">
             <select className="input" value={f.is_home ? 'home' : 'away'} onChange={(e) => set('is_home', e.target.value === 'home')}>
               <option value="home">Home</option>
@@ -265,7 +265,7 @@ export function GameEdit() {
         <Field label="Title" hint="Leave blank to use “Your team vs Opposing team” (flipped for away games).">
           <input className="input" value={f.title} onChange={(e) => set('title', e.target.value)} />
         </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Date and kick-off" hint={`Time zone: ${tz}`}>
             <input className="input" type="datetime-local" required value={f.starts} onChange={(e) => set('starts', e.target.value)} />
           </Field>
@@ -291,7 +291,7 @@ export function GameEdit() {
           <p className="text-sm text-slate-500">Each ticket sold gets its own unique QR code for this game. Leave capacity blank for unlimited.</p>
           {products.map((p, i) => (
             <div key={p.id ?? `new-${i}`} className="card space-y-3">
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field label="Name"><input className="input" value={p.name} onChange={(e) => patchProduct(i, { name: e.target.value })} /></Field>
                 <Field label="Price ($)"><input className="input" inputMode="decimal" value={p.price} onChange={(e) => patchProduct(i, { price: e.target.value })} /></Field>
                 <Field label="Capacity"><input className="input" inputMode="numeric" value={p.quantity} onChange={(e) => patchProduct(i, { quantity: e.target.value.replace(/\D/g, '') })} /></Field>

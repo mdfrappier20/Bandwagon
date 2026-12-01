@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabase'
 import { clubTz } from '../../lib/club'
 import { fmtDate, fmtTime } from '../../lib/format'
 import { useAuth } from '../../lib/auth'
-import { Crest, Empty, ErrorNote, Spinner, useAsync } from '../../components/ui'
+import { Crest, Empty, ErrorNote, Matchup, Spinner, useAsync } from '../../components/ui'
 
 export default function Home() {
   const { user } = useAuth()
@@ -23,7 +23,7 @@ export default function Home() {
   const games = useAsync(async () => {
     const { data, error } = await supabase
       .from('games')
-      .select('id, title, opponent, venue, starts_at, clubs(slug, name, logo_path, club_settings(timezone))')
+      .select('id, title, opponent, opponent_logo_path, is_home, venue, starts_at, club_teams(logo_path), clubs(slug, name, logo_path, club_settings(timezone))')
       .eq('status', 'on_sale')
       .gte('starts_at', new Date().toISOString())
       .order('starts_at')
@@ -66,18 +66,24 @@ export default function Home() {
           {games.loading ? <Spinner /> : games.error ? <ErrorNote error={games.error} /> : visibleGames.length === 0 ? (
             <Empty title="No games on sale yet">Check back soon, or follow a club to hear first.</Empty>
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {visibleGames.map((g: any) => {
                 const tz = clubTz(g.clubs)
                 return (
-                  <Link key={g.id} to={`/fixture/${g.clubs.slug}/${g.id}`} className="card flex items-center gap-3 hover:border-brand">
-                    <Crest path={g.clubs.logo_path} name={g.clubs.name} size={44} />
+                  <Link key={g.id} to={`/fixture/${g.clubs.slug}/${g.id}`} className="card flex min-w-0 items-center gap-3 hover:border-brand">
                     <div className="min-w-0 flex-1">
+                      <div className="mb-1.5">
+                        {g.opponent ? (
+                          <Matchup teamPath={g.club_teams?.logo_path ?? g.clubs.logo_path} teamName={g.clubs.name} oppPath={g.opponent_logo_path} oppName={g.opponent} isHome={g.is_home} size={36} />
+                        ) : (
+                          <Crest path={g.clubs.logo_path} name={g.clubs.name} size={36} />
+                        )}
+                      </div>
                       <p className="truncate font-bold">{g.title}</p>
                       <p className="truncate text-sm text-slate-500">{g.clubs.name}{g.venue ? ` · ${g.venue}` : ''}</p>
                       <p className="text-sm font-semibold text-brand">{fmtDate(g.starts_at, tz)} · {fmtTime(g.starts_at, tz)}</p>
                     </div>
-                    <span className="btn-primary min-h-[40px] px-3">Tickets</span>
+                    <span className="btn-primary min-h-[40px] shrink-0 px-3">Tickets</span>
                   </Link>
                 )
               })}

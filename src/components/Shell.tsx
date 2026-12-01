@@ -166,7 +166,7 @@ export function AdminLayout() {
           {adminClubs.length > 1 && (
             <select
               aria-label="Switch club"
-              className="max-w-[9rem] rounded-lg bg-white/20 px-2 py-2 text-sm text-inherit"
+              className="max-w-[7rem] shrink rounded-lg bg-white/20 px-2 py-2 text-sm text-inherit"
               value={club?.id}
               onChange={(e) => setActiveClubId(e.target.value)}
             >
@@ -177,7 +177,7 @@ export function AdminLayout() {
               ))}
             </select>
           )}
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-2">
             {/* Always visible: the fast route to the scanner */}
             <Link to="/scan" className="btn-accent min-h-[40px] px-3">
               Scan tickets

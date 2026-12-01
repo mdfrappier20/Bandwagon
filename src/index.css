@@ -16,6 +16,7 @@ body,
 }
 
 body {
+  overflow-x: clip;
   @apply bg-slate-50 font-sans text-ink antialiased;
   -webkit-tap-highlight-color: transparent;
 }

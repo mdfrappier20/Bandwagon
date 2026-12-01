@@ -102,7 +102,7 @@ export function Signup() {
   return (
     <Frame title="Create your account">
       <form onSubmit={submit} className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="First name">
             <input className="input" autoComplete="given-name" required value={first} onChange={(e) => setFirst(e.target.value)} />
           </Field>

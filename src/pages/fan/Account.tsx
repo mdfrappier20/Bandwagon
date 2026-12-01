@@ -33,7 +33,7 @@ export default function Account() {
     <div className="page max-w-lg space-y-4">
       <h1 className="h1">Account</h1>
       <div className="card space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="First name"><input className="input" value={first} onChange={(e) => setFirst(e.target.value)} /></Field>
           <Field label="Last name"><input className="input" value={last} onChange={(e) => setLast(e.target.value)} /></Field>
         </div>

@@ -33,7 +33,7 @@ export default function Landing() {
           <p className="mt-4 max-w-xl text-lg text-white/80">
             Bandwagon helps fans find and buy tickets to their club's games, and gives clubs a simple way to sell, scan and keep track of it all.
           </p>
-          <div className="mt-7 grid gap-3 sm:max-w-xl sm:grid-cols-2">
+          <div className="mt-7 grid grid-cols-1 gap-3 sm:max-w-xl sm:grid-cols-2">
             <Link to="/explore" className="btn-accent min-h-[52px] text-base">Browse events</Link>
             <Link to="/explore#clubs" className="btn min-h-[52px] border border-white/40 text-base text-white hover:bg-white/10">Find a club</Link>
           </div>
@@ -49,7 +49,7 @@ export default function Landing() {
         <div className="mx-auto max-w-5xl">
           <p className="text-sm font-bold uppercase tracking-wide text-brand">For fans</p>
           <h2 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">Getting to the game should be the easy part</h2>
-          <div className="mt-6 grid gap-4 sm:grid-cols-3">
+          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
             {FAN_POINTS.map((p) => (
               <div key={p.t} className="card">
                 <h3 className="font-bold">{p.t}</h3>
@@ -72,7 +72,7 @@ export default function Landing() {
           <p className="mt-2 max-w-2xl text-slate-600">
             Everything a volunteer-run club needs to sell tickets and get fans through the gate, set up in an afternoon.
           </p>
-          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {CLUB_POINTS.map((p) => (
               <div key={p.t} className="rounded-xl border border-slate-200 bg-slate-50 p-4">
                 <h3 className="font-bold">{p.t}</h3>
@@ -87,7 +87,7 @@ export default function Landing() {
       <section className="px-4 py-12 sm:py-16">
         <div className="mx-auto max-w-5xl">
           <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Up and running in three steps</h2>
-          <ol className="mt-6 grid gap-4 sm:grid-cols-3">
+          <ol className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
             {STEPS.map((s) => (
               <li key={s.n} className="card flex gap-3">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand font-extrabold text-onbrand">{s.n}</span>

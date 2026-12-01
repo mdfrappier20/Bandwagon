@@ -93,7 +93,7 @@ function Details() {
       <Field label="Time zone">
         <select className="input" value={f.timezone} onChange={(e) => set('timezone', e.target.value)}>{zones.map((z) => <option key={z}>{z}</option>)}</select>
       </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Support email (replies go here)"><input className="input" type="email" value={f.contact_email} onChange={(e) => set('contact_email', e.target.value)} /></Field>
         <Field label="Phone"><input className="input" type="tel" value={f.contact_phone} onChange={(e) => set('contact_phone', e.target.value)} /></Field>
       </div>
@@ -145,7 +145,7 @@ function Branding() {
 
   return (
     <div className="card space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <ColorField label="Primary colour" value={primary} onChange={setPrimary} />
         <ColorField label="Secondary colour" value={secondary} onChange={setSecondary} />
       </div>
