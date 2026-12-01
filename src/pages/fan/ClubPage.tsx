@@ -6,6 +6,7 @@ import { brandVars } from '../../lib/brand'
 import { clubTz } from '../../lib/club'
 import { fmtDate, fmtMonth, fmtTime } from '../../lib/format'
 import { useAuth } from '../../lib/auth'
+import { SocialIcon } from '../../components/SocialIcon'
 import { Crest, Empty, ErrorNote, Matchup, Modal, Spinner, useAsync } from '../../components/ui'
 
 export default function ClubPage() {
@@ -82,23 +83,31 @@ export default function ClubPage() {
             <img src={header} alt="" className="aspect-video w-full object-cover sm:rounded-2xl" />
           </div>
         )}
-        <div className="mx-auto flex max-w-5xl items-center gap-4 px-4 py-5">
-          <Crest path={c.logo_path} name={c.name} size={72} />
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-2xl font-extrabold">{c.name}</h1>
-            {c.sport && <p className="text-sm opacity-90">{c.sport}</p>}
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-4 gap-y-3 px-4 py-5">
+          <div className="flex min-w-0 flex-1 basis-56 items-center gap-4">
+            <Crest path={c.logo_path} name={c.name} size={72} />
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-2xl font-extrabold">{c.name}</h1>
+              {c.sport && <p className="text-sm opacity-90">{c.sport}</p>}
+            </div>
           </div>
-          <button className="btn-accent" onClick={toggleFollow}>{following ? 'Following' : 'Follow'}</button>
-        </div>
-        {socials.length > 0 && (
-          <div className="mx-auto flex max-w-5xl flex-wrap gap-2 px-4 pb-4">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             {socials.map((x) => (
-              <a key={x.key} href={x.url} target="_blank" rel="noopener noreferrer" aria-label={`${c.name} on ${x.label}`} className="inline-flex min-h-[36px] items-center rounded-full border border-white/40 px-3 text-sm font-semibold hover:bg-white/10">
-                {x.label}
+              <a
+                key={x.key}
+                href={x.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`${c.name} on ${x.label}`}
+                title={x.label}
+                className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/40 hover:bg-white/10"
+              >
+                <SocialIcon name={x.key} />
               </a>
             ))}
+            <button className="btn-accent" onClick={toggleFollow}>{following ? 'Following' : 'Follow'}</button>
           </div>
-        )}
+        </div>
         {tabs.length > 1 && (
           <nav className="mx-auto flex max-w-5xl gap-1 px-4" aria-label="Club page sections" role="tablist">
             {tabs.map(([k, label]) => (
