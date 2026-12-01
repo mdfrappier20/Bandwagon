@@ -4,6 +4,7 @@ import { supabase, uploadClubImage } from '../../lib/supabase'
 import { ImagePicker } from '../../components/Branding'
 import { useAuth } from '../../lib/auth'
 import { centsToDollars, dollarsToCents, fmtDate, fmtTime, formatMoney, localInputToUtc, utcToLocalInput, DEFAULT_TZ } from '../../lib/format'
+import { GamesImport } from '../../components/GamesImport'
 import { Empty, ErrorNote, Field, Spinner, Toggle, useAsync } from '../../components/ui'
 
 const STATUS_LABEL: Record<string, string> = { draft: 'Hidden', on_sale: 'On sale', closed: 'Sales closed', cancelled: 'Cancelled' }
@@ -13,16 +14,19 @@ export function GamesList() {
   const clubId = activeClub!.club_id
   const [filter, setFilter] = useState<'upcoming' | 'past' | 'all'>('upcoming')
   const [q, setQ] = useState('')
+  const [importing, setImporting] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
 
   const d = useAsync(async () => {
-    const [games, products, orders, settings] = await Promise.all([
+    const [games, products, orders, settings, teams] = await Promise.all([
       supabase.from('games').select('id, title, opponent, competition, is_home, venue, starts_at, status').eq('club_id', clubId).order('starts_at'),
       supabase.from('ticket_products').select('game_id, sold_count').eq('club_id', clubId),
       supabase.from('orders').select('game_id, total_cents, refunded_cents').eq('club_id', clubId).in('status', ['paid', 'partially_refunded']),
       supabase.from('club_settings').select('timezone').eq('club_id', clubId).maybeSingle(),
+      supabase.from('club_teams').select('id, name').eq('club_id', clubId).eq('active', true).order('sort_order').order('name'),
     ])
     if (games.error) throw games.error
-    return { games: games.data ?? [], products: products.data ?? [], orders: orders.data ?? [], tz: settings.data?.timezone ?? DEFAULT_TZ }
+    return { games: games.data ?? [], products: products.data ?? [], orders: orders.data ?? [], tz: settings.data?.timezone ?? DEFAULT_TZ, teams: teams.data ?? [] }
   }, [clubId])
 
   async function toggle(g: any) {
@@ -32,7 +36,7 @@ export function GamesList() {
 
   if (d.loading) return <Spinner />
   if (d.error) return <div className="page"><ErrorNote error={d.error} /></div>
-  const { games, products, orders, tz } = d.data!
+  const { games, products, orders, tz, teams } = d.data!
   const now = Date.now()
   const rows = games
     .filter((g: any) => (filter === 'all' ? true : filter === 'upcoming' ? new Date(g.starts_at).getTime() >= now - 6 * 3600e3 : new Date(g.starts_at).getTime() < now - 6 * 3600e3))
@@ -42,8 +46,25 @@ export function GamesList() {
     <div className="page space-y-4">
       <div className="flex items-center justify-between gap-3">
         <h1 className="h1">Games</h1>
-        <Link to="/admin/games/new" className="btn-primary">New game</Link>
+        <div className="flex gap-2">
+          <button className="btn-outline" onClick={() => setImporting(true)}>Import CSV</button>
+          <Link to="/admin/games/new" className="btn-primary">New game</Link>
+        </div>
       </div>
+      {notice && <p className="text-sm font-semibold text-green-700">{notice}</p>}
+      <GamesImport
+        open={importing}
+        onClose={() => setImporting(false)}
+        clubId={clubId}
+        clubName={activeClub!.club.name}
+        teams={teams}
+        tz={tz}
+        onDone={(n) => {
+          setImporting(false)
+          setNotice(`${n} game${n === 1 ? '' : 's'} imported.`)
+          d.reload()
+        }}
+      />
       <div className="flex flex-col gap-2 sm:flex-row">
         <input className="input sm:max-w-xs" placeholder="Search games" aria-label="Search games" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="flex gap-2">
