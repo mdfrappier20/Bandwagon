@@ -4,9 +4,10 @@ import { callFn, supabase, publicImage } from '../../lib/supabase'
 import { SOCIALS, parseXTimeline, safeWebsite } from '../../lib/social'
 import { brandVars } from '../../lib/brand'
 import { clubTz } from '../../lib/club'
-import { fmtDate, fmtMonth, fmtTime } from '../../lib/format'
+import { fmtDate, fmtMonth, fmtTime, formatMoney } from '../../lib/format'
 import { useAuth } from '../../lib/auth'
 import { SocialIcon } from '../../components/SocialIcon'
+import { RichView } from '../../components/RichText'
 import { Crest, Empty, ErrorNote, Matchup, Modal, Spinner, useAsync } from '../../components/ui'
 
 export default function ClubPage() {
@@ -19,13 +20,13 @@ export default function ClubPage() {
   const club = useAsync(async () => {
     const { data: c, error } = await supabase
       .from('clubs')
-      .select('*, club_settings(timezone, description, contact_email, website_url, address, refund_policy, social_links, youtube_channel_id, x_timeline_url)')
+      .select('*, club_settings(timezone, description, contact_email, website_url, address, refund_policy, social_links, youtube_channel_id, x_timeline_url, season_tickets_on_sale)')
       .eq('slug', slug)
       .eq('status', 'active')
       .maybeSingle()
     if (error) throw error
     if (!c) return null
-    const [{ data: games }, f] = await Promise.all([
+    const [{ data: games }, f, passes] = await Promise.all([
       supabase
         .from('games')
         .select('id, title, opponent, opponent_logo_path, venue, starts_at, status, competition, is_home, club_teams(logo_path)')
@@ -34,16 +35,17 @@ export default function ClubPage() {
         .gte('starts_at', new Date(Date.now() - 6 * 3600 * 1000).toISOString())
         .order('starts_at'),
       user ? supabase.from('club_follows').select('club_id').eq('club_id', c.id).eq('user_id', user.id).maybeSingle() : Promise.resolve({ data: null }),
+      supabase.from('season_passes').select('id, name, price_cents, benefits_html').eq('club_id', c.id).eq('active', true).order('sort_order').order('created_at'),
     ])
     setFollowing(!!f.data)
-    return { club: c, games: games ?? [] }
+    return { club: c, games: games ?? [], passes: passes.data ?? [] }
   }, [slug, user?.id])
 
   if (club.loading) return <Spinner />
   if (club.error) return <div className="page"><ErrorNote error={club.error} /></div>
   if (!club.data) return <div className="page"><Empty title="Club not found" /></div>
 
-  const { club: c, games } = club.data
+  const { club: c, games, passes } = club.data
   const tz = clubTz(c)
   const settings = Array.isArray(c.club_settings) ? c.club_settings[0] : c.club_settings
   const header = publicImage(c.header_image_path)
@@ -51,7 +53,8 @@ export default function ClubPage() {
   const socials = SOCIALS.filter((x) => /^https:\/\//.test(links[x.key] ?? '')).map((x) => ({ ...x, url: links[x.key] }))
   const xFeed = parseXTimeline(settings?.x_timeline_url ?? '')
   const website = safeWebsite(settings?.website_url)
-  const tabs: [string, string][] = [['tickets', 'Tickets']]
+  const tabs: [string, string][] = [['tickets', 'Games']]
+  if (passes.length > 0) tabs.push(['season', 'Season Tickets'])
   if (settings?.youtube_channel_id) tabs.push(['watch', 'Watch'])
   if (xFeed) tabs.push(['updates', 'Updates'])
   const wanted = params.get('tab') ?? 'tickets'
@@ -143,6 +146,7 @@ export default function ClubPage() {
         )}
       </section>
 
+      {tab === 'season' && <SeasonTab clubName={c.name} onSale={!!settings?.season_tickets_on_sale} passes={passes} contactEmail={settings?.contact_email} website={website} />}
       {tab === 'watch' && <WatchTab clubId={c.id} channelId={settings?.youtube_channel_id} youtubeUrl={links.youtube} />}
       {tab === 'updates' && xFeed && <UpdatesTab clubId={c.id} feed={xFeed} />}
       {tab === 'tickets' && (
@@ -306,6 +310,43 @@ function UpdatesTab({ clubId, feed }: { clubId: string; feed: { url: string; lab
             </div>
           )}
         </div>
+      )}
+    </div>
+  )
+}
+
+
+function SeasonTab({ clubName, onSale, passes, contactEmail, website }: { clubName: string; onSale: boolean; passes: any[]; contactEmail?: string | null; website: string | null }) {
+  if (!onSale) {
+    return (
+      <div className="page">
+        <Empty title="Season tickets are not on sale yet">Follow {clubName} to hear when they go on sale.</Empty>
+      </div>
+    )
+  }
+  return (
+    <div className="page space-y-4">
+      <h2 className="h2">Season tickets</h2>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {passes.map((p) => (
+          <div key={p.id} className="card flex min-w-0 flex-col gap-3">
+            <div>
+              <h3 className="text-lg font-extrabold">{p.name}</h3>
+              <p className="text-2xl font-extrabold text-brand">{formatMoney(p.price_cents)}</p>
+            </div>
+            <RichView html={p.benefits_html} className="text-[15px] text-slate-700" />
+          </div>
+        ))}
+      </div>
+      {(contactEmail || website) && (
+        <p className="text-sm text-slate-600">
+          Season tickets are sold directly by {clubName}.{' '}
+          {contactEmail ? (
+            <>To get yours, email <a className="font-semibold text-brand underline" href={`mailto:${contactEmail}`}>{contactEmail}</a>.</>
+          ) : (
+            <>Visit <a className="font-semibold text-brand underline" href={website!} target="_blank" rel="noopener noreferrer">their website</a> to get yours.</>
+          )}
+        </p>
       )}
     </div>
   )

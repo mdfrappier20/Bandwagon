@@ -55,6 +55,18 @@ body {
   .h2 {
     @apply text-lg font-bold;
   }
+  .rich ul {
+    @apply list-disc pl-5;
+  }
+  .rich ol {
+    @apply list-decimal pl-5;
+  }
+  .rich li {
+    @apply my-0.5;
+  }
+  .rich p {
+    @apply my-1;
+  }
   .page {
     @apply mx-auto w-full max-w-5xl px-4 py-5;
   }
