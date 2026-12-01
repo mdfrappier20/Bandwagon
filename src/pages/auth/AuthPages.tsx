@@ -6,10 +6,10 @@ import { ErrorNote, Field, Spinner } from '../../components/ui'
 
 function Frame({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#0C336A] px-4 py-8">
-      <Link to="/" className="mb-6 flex items-center gap-3 text-white">
-        <img src="/logo-mark-white.png" alt="" className="h-12 w-12" />
-        <span className="text-2xl font-extrabold tracking-tight">Bandwagon</span>
+    <div className="flex min-h-[100dvh] flex-col items-center justify-start bg-[#0C336A] px-4 pb-10 pt-8 sm:justify-center sm:py-8">
+      <Link to="/" className="mb-5 flex items-center gap-3 text-white sm:mb-6">
+        <img src="/logo-mark-white.png" alt="" className="h-10 w-10 sm:h-12 sm:w-12" />
+        <span className="text-xl font-extrabold tracking-tight sm:text-2xl">Bandwagon</span>
       </Link>
       <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
         <h1 className="h1 mb-4">{title}</h1>
