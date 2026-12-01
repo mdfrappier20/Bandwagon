@@ -16,6 +16,9 @@ export function GamesList() {
   const [q, setQ] = useState('')
   const [importing, setImporting] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [deleting, setDeleting] = useState(false)
+  const [delError, setDelError] = useState<string | null>(null)
 
   const d = useAsync(async () => {
     const [games, products, orders, settings, teams] = await Promise.all([
@@ -31,6 +34,38 @@ export function GamesList() {
 
   async function toggle(g: any) {
     await supabase.from('games').update({ status: g.status === 'draft' ? 'on_sale' : 'draft' }).eq('id', g.id)
+    d.reload()
+  }
+
+  async function deleteSelected(list: any[]) {
+    const ids = list.filter((g) => picked.has(g.id)).map((g) => g.id)
+    if (ids.length === 0) return
+    if (!window.confirm(`Delete ${ids.length} game${ids.length === 1 ? '' : 's'}? This cannot be undone.`)) return
+    setDeleting(true)
+    setDelError(null)
+    setNotice(null)
+    let removed = 0
+    const blocked: string[] = []
+    const bulk = await supabase.from('games').delete().in('id', ids)
+    if (!bulk.error) removed = ids.length
+    else {
+      // At least one game has tickets or orders. Delete one by one so the rest still go.
+      for (const id of ids) {
+        const r = await supabase.from('games').delete().eq('id', id)
+        if (!r.error) removed++
+        else if (r.error.code === '23503') blocked.push(list.find((g) => g.id === id)?.title ?? 'A game')
+        else {
+          setDelError(r.error.message)
+          break
+        }
+      }
+    }
+    setDeleting(false)
+    setPicked(new Set())
+    setNotice(
+      `${removed} game${removed === 1 ? '' : 's'} deleted.` +
+        (blocked.length ? ` ${blocked.length} could not be deleted because tickets have been sold or issued for ${blocked.length === 1 ? 'it' : 'them'}: ${blocked.slice(0, 5).join(', ')}${blocked.length > 5 ? '…' : ''}. Set those to Cancelled instead.` : ''),
+    )
     d.reload()
   }
 
@@ -74,6 +109,25 @@ export function GamesList() {
         </div>
       </div>
 
+      {rows.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="flex min-h-[40px] items-center gap-2 text-sm font-semibold">
+            <input
+              type="checkbox"
+              className="h-5 w-5 accent-brand"
+              checked={rows.every((g: any) => picked.has(g.id))}
+              onChange={(e) => setPicked(e.target.checked ? new Set([...picked, ...rows.map((g: any) => g.id)]) : new Set([...picked].filter((id) => !rows.some((g: any) => g.id === id))))}
+            />
+            Select all {rows.length}
+          </label>
+          {picked.size > 0 && (
+            <button className="min-h-[40px] rounded-xl bg-red-600 px-4 text-sm font-bold text-white disabled:opacity-60" disabled={deleting} onClick={() => deleteSelected(games)}>
+              {deleting ? 'Deleting…' : `Delete ${picked.size} selected`}
+            </button>
+          )}
+        </div>
+      )}
+      <ErrorNote error={delError} />
       {rows.length === 0 ? (
         <Empty title="No games here"><Link to="/admin/games/new" className="font-semibold text-brand">Create your first game</Link></Empty>
       ) : (
@@ -83,7 +137,14 @@ export function GamesList() {
             const rev = orders.filter((o: any) => o.game_id === g.id).reduce((s: number, o: any) => s + o.total_cents - o.refunded_cents, 0)
             return (
               <div key={g.id} className="card flex flex-wrap items-center gap-3">
-                <div className="min-w-0 flex-1 basis-56">
+                <input
+                  type="checkbox"
+                  aria-label={`Select ${g.title}`}
+                  className="h-5 w-5 shrink-0 accent-brand"
+                  checked={picked.has(g.id)}
+                  onChange={(e) => setPicked((p) => { const n = new Set(p); e.target.checked ? n.add(g.id) : n.delete(g.id); return n })}
+                />
+                <div className="min-w-0 flex-1 basis-48">
                   <p className="truncate font-bold">{g.title}</p>
                   <p className="text-sm text-slate-500">
                     {fmtDate(g.starts_at, tz)} · {fmtTime(g.starts_at, tz)}{g.venue ? ` · ${g.venue}` : ''}
