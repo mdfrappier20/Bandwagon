@@ -95,7 +95,7 @@ export default function ClubPage() {
           {/* Phone: Follow sits beside the name and the links get their own row. Larger screens: links then Follow on one line. */}
           <button className="btn-accent order-2 shrink-0 sm:order-3" onClick={toggleFollow}>{following ? 'Following' : 'Follow'}</button>
           {(website || socials.length > 0) && (
-            <div className="order-3 flex w-full flex-wrap items-center justify-center gap-1.5 sm:order-2 sm:w-auto sm:justify-start sm:gap-2">
+            <div className="order-3 flex w-full flex-wrap items-center gap-1.5 sm:order-2 sm:w-auto sm:gap-2">
               {website && (
                 <a
                   href={website}
@@ -106,19 +106,23 @@ export default function ClubPage() {
                   Website
                 </a>
               )}
-              {socials.map((x) => (
-                <a
-                  key={x.key}
-                  href={x.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={`${c.name} on ${x.label}`}
-                  title={x.label}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/40 hover:bg-white/10 sm:h-11 sm:w-11"
-                >
-                  <SocialIcon name={x.key} />
-                </a>
-              ))}
+              {socials.length > 0 && (
+                <div className="flex w-full flex-wrap items-center justify-center gap-1.5 pt-2.5 sm:w-auto sm:justify-start sm:gap-2 sm:pt-0">
+                {socials.map((x) => (
+                  <a
+                    key={x.key}
+                    href={x.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`${c.name} on ${x.label}`}
+                    title={x.label}
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/40 hover:bg-white/10 sm:h-11 sm:w-11"
+                  >
+                    <SocialIcon name={x.key} />
+                  </a>
+                ))}
+                </div>
+              )}
             </div>
           )}
         </div>
