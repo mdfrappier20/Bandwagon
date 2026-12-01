@@ -101,7 +101,7 @@ export default function ClubPage() {
                   href={website}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex h-10 items-center rounded-full border border-white/40 px-3.5 text-sm font-semibold hover:bg-white/10 sm:h-11 sm:px-4"
+                  className="inline-flex h-11 w-full items-center justify-center rounded-full border border-white/40 px-4 text-sm font-semibold hover:bg-white/10 sm:w-auto"
                 >
                   Website
                 </a>
