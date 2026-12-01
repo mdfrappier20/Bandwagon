@@ -37,3 +37,15 @@ export function xScreenName(url?: string | null): string | null {
   const m = (url ?? '').match(/^https:\/\/(?:www\.)?(?:x|twitter)\.com\/@?(\w{1,15})(?:[/?#]|$)/i)
   return m ? m[1] : null
 }
+
+/** A website address that is safe to link to (http or https only), or null. */
+export function safeWebsite(input?: string | null): string | null {
+  const raw = (input ?? '').trim()
+  if (!raw) return null
+  try {
+    const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`)
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.toString() : null
+  } catch {
+    return null
+  }
+}
