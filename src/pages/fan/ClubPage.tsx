@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { callFn, supabase, publicImage } from '../../lib/supabase'
-import { SOCIALS, parseXTimeline, safeWebsite } from '../../lib/social'
+import { SOCIALS, safeWebsite } from '../../lib/social'
 import { brandVars } from '../../lib/brand'
 import { clubTz } from '../../lib/club'
 import { fmtDate, fmtMonth, fmtTime, formatMoney } from '../../lib/format'
@@ -21,7 +21,7 @@ export default function ClubPage() {
   const club = useAsync(async () => {
     const { data: c, error } = await supabase
       .from('clubs')
-      .select('*, club_settings(timezone, description, contact_email, website_url, address, refund_policy, social_links, youtube_channel_id, x_timeline_url, season_tickets_on_sale)')
+      .select('*, club_settings(timezone, description, contact_email, website_url, address, refund_policy, social_links, youtube_channel_id, season_tickets_on_sale)')
       .eq('slug', slug)
       .eq('status', 'active')
       .maybeSingle()
@@ -54,13 +54,11 @@ export default function ClubPage() {
   const header = publicImage(c.header_image_path)
   const links: Record<string, string> = (settings?.social_links as Record<string, string>) ?? {}
   const socials = SOCIALS.filter((x) => /^https:\/\//.test(links[x.key] ?? '')).map((x) => ({ ...x, url: links[x.key] }))
-  const xFeed = parseXTimeline(settings?.x_timeline_url ?? '')
   const website = safeWebsite(settings?.website_url)
   const tabs: [string, string][] = [['tickets', 'Games']]
   if (passes.length > 0) tabs.push(['season', 'Season Tickets'])
   if (venues.length > 0) tabs.push(['venue', 'Venue'])
-  if (settings?.youtube_channel_id) tabs.push(['watch', 'Watch'])
-  if (xFeed) tabs.push(['updates', 'Updates'])
+  if (settings?.youtube_channel_id) tabs.push(['watch', 'YouTube'])
   const wanted = params.get('tab') ?? 'tickets'
   const tab = tabs.some(([k]) => k === wanted) ? wanted : 'tickets'
 
@@ -153,7 +151,6 @@ export default function ClubPage() {
       {tab === 'venue' && <VenueTab venues={venues} />}
       {tab === 'season' && <SeasonTab clubName={c.name} onSale={!!settings?.season_tickets_on_sale} passes={passes} contactEmail={settings?.contact_email} website={website} />}
       {tab === 'watch' && <WatchTab clubId={c.id} channelId={settings?.youtube_channel_id} youtubeUrl={links.youtube} />}
-      {tab === 'updates' && xFeed && <UpdatesTab clubId={c.id} feed={xFeed} />}
       {tab === 'tickets' && (
       <div className="page space-y-6">
         {settings?.description && <p className="text-slate-700">{settings.description}</p>}
@@ -267,91 +264,6 @@ function WatchTab({ clubId, channelId, youtubeUrl }: { clubId: string; channelId
     </div>
   )
 }
-
-declare global {
-  interface Window {
-    twttr?: { widgets?: { createTimeline: (src: object, el: HTMLElement, opts?: object) => Promise<HTMLElement | undefined> } }
-  }
-}
-
-let xScript: Promise<void> | null = null
-function loadXWidgets() {
-  if (window.twttr?.widgets) return Promise.resolve()
-  xScript ??= new Promise<void>((resolve, reject) => {
-    const el = document.createElement('script')
-    el.src = 'https://platform.twitter.com/widgets.js'
-    el.async = true
-    el.onload = () => resolve()
-    el.onerror = () => {
-      xScript = null
-      reject(new Error('X could not be loaded'))
-    }
-    document.head.appendChild(el)
-  })
-  return xScript
-}
-
-/** The club's X feed, shown with X's own embedded timeline (the same one publish.x.com generates). */
-function UpdatesTab({ clubId, feed }: { clubId: string; feed: { url: string; label: string } }) {
-  const { adminClubs } = useAuth()
-  const isAdmin = adminClubs.some((m) => m.club_id === clubId)
-  const box = useRef<HTMLDivElement>(null)
-  const [failed, setFailed] = useState(false)
-  const [ready, setReady] = useState(false)
-  useEffect(() => {
-    let cancelled = false
-    let done = false
-    setFailed(false)
-    setReady(false)
-    const el = box.current
-    if (!el) return
-    el.innerHTML = ''
-    loadXWidgets()
-      .then(() => window.twttr!.widgets!.createTimeline({ sourceType: 'url', url: feed.url }, el, { height: 720, dnt: true, chrome: 'noscrollbar' }))
-      .then((node) => {
-        done = true
-        if (cancelled) return
-        if (node) setReady(true)
-        else setFailed(true)
-      })
-      .catch(() => !cancelled && setFailed(true))
-    const t = setTimeout(() => {
-      if (!cancelled && !done) setFailed(true)
-    }, 12000)
-    return () => {
-      cancelled = true
-      clearTimeout(t)
-    }
-  }, [feed.url])
-  return (
-    <div className="page space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="h2">Latest updates</h2>
-        <a href={feed.url} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-brand">Open on X</a>
-      </div>
-      <div ref={box} className="mx-auto max-w-xl" />
-      {!ready && !failed && <Spinner label="Loading posts…" />}
-      {failed && (
-        <div className="card mx-auto flex max-w-xl flex-col items-center gap-3 py-8 text-center">
-          <SocialIcon name="x" size={28} />
-          <p className="font-bold">Follow {feed.label} on X</p>
-          <p className="text-sm text-slate-500">X is not showing the latest posts here right now, but you can read them on X.</p>
-          <a href={feed.url} target="_blank" rel="noopener noreferrer" className="btn-primary">View posts on X</a>
-          {isAdmin && (
-            <div className="mt-2 w-full rounded-xl bg-slate-50 p-3 text-left text-sm text-slate-600">
-              <p className="font-semibold text-ink">For club admins</p>
-              <p className="mt-1">
-                X controls whether embedded feeds load. To refresh your feed, go to publish.x.com on a computer, paste your profile link, choose
-                Embedded Timeline, copy the code, and paste it under Settings → Social &amp; feeds → X feed.
-              </p>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
-
 
 function SeasonTab({ clubName, onSale, passes, contactEmail, website }: { clubName: string; onSale: boolean; passes: any[]; contactEmail?: string | null; website: string | null }) {
   if (!onSale) {

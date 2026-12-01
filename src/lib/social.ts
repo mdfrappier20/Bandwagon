@@ -1,4 +1,4 @@
-export type SocialKey = 'facebook' | 'instagram' | 'snapchat' | 'x' | 'tiktok' | 'youtube'
+export type SocialKey = 'facebook' | 'instagram' | 'x' | 'tiktok' | 'youtube'
 
 export const SOCIALS: { key: SocialKey; label: string; hosts: string[]; build: (h: string) => string; placeholder: string }[] = [
   { key: 'instagram', label: 'Instagram', hosts: ['instagram.com'], build: (h) => `https://www.instagram.com/${h}`, placeholder: '@yourclub' },
@@ -6,7 +6,6 @@ export const SOCIALS: { key: SocialKey; label: string; hosts: string[]; build: (
   { key: 'x', label: 'X', hosts: ['x.com', 'twitter.com'], build: (h) => `https://x.com/${h}`, placeholder: '@yourclub' },
   { key: 'tiktok', label: 'TikTok', hosts: ['tiktok.com'], build: (h) => `https://www.tiktok.com/@${h}`, placeholder: '@yourclub' },
   { key: 'youtube', label: 'YouTube', hosts: ['youtube.com', 'youtu.be'], build: (h) => `https://www.youtube.com/@${h}`, placeholder: '@yourclub or channel link' },
-  { key: 'snapchat', label: 'Snapchat', hosts: ['snapchat.com'], build: (h) => `https://www.snapchat.com/add/${h}`, placeholder: 'yourclub' },
 ]
 
 /** Accepts a handle or a full link and returns a safe https link, or '' if blank. Throws if it is not that network. */

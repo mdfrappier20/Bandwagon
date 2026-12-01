@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { callFn, publicImage, supabase, uploadClubImage } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
 import { DEFAULT_TZ, TIME_ZONES, centsToDollars, dollarsToCents, formatMoney } from '../../lib/format'
-import { SOCIALS, normalizeSocial, parseXTimeline, safeWebsite, type SocialKey } from '../../lib/social'
+import { SOCIALS, normalizeSocial, safeWebsite, type SocialKey } from '../../lib/social'
 import { BrandPreview, ColorField, ImagePicker } from '../../components/Branding'
 import { FACILITIES } from '../../lib/venue'
 import { RichEditor } from '../../components/RichText'
@@ -527,7 +527,7 @@ function TicketTypes() {
   )
 }
 
-/* ---------- Social links, YouTube feed (Watch tab) and X feed (Updates tab) ---------- */
+/* ---------- Social links, YouTube ---------- */
 
 function SocialTab() {
   const { clubId, data, loading, reload } = useClubRows()
@@ -536,7 +536,6 @@ function SocialTab() {
   const [error, setError] = useState<string | null>(null)
   const [ytInput, setYtInput] = useState('')
   const [ytBusy, setYtBusy] = useState(false)
-  const [xInput, setXInput] = useState('')
 
   useEffect(() => {
     if (!data?.settings) return
@@ -572,7 +571,7 @@ function SocialTab() {
       await callFn('club-feed', { action: 'connect', club_id: clubId, input: ytInput || links.youtube || '' })
       setYtInput('')
       reload()
-      setMsg('YouTube connected. A Watch tab now shows on your club page.')
+      setMsg('YouTube connected. A YouTube tab now shows on your club page.')
     } catch (e: any) {
       setError(e.message)
     }
@@ -585,33 +584,11 @@ function SocialTab() {
     try {
       await callFn('club-feed', { action: 'disconnect', club_id: clubId })
       reload()
-      setMsg('YouTube disconnected. The Watch tab is hidden.')
+      setMsg('YouTube disconnected. The YouTube tab is hidden.')
     } catch (e: any) {
       setError(e.message)
     }
     setYtBusy(false)
-  }
-
-  const xFeed = (data.settings?.x_timeline_url as string | null) ?? null
-
-  async function saveXFeed() {
-    setError(null)
-    setMsg(null)
-    const t = parseXTimeline(xInput)
-    if (!t) return setError('We could not find an X profile in that. Paste the embed code from publish.x.com, or your profile link, for example https://x.com/yourclub')
-    const { error } = await supabase.from('club_settings').update({ x_timeline_url: t.url }).eq('club_id', clubId)
-    if (error) return setError(error.message)
-    setXInput('')
-    reload()
-    setMsg(`Saved. An Updates tab now shows the feed from ${t.label}.`)
-  }
-
-  async function removeXFeed() {
-    setError(null)
-    const { error } = await supabase.from('club_settings').update({ x_timeline_url: null }).eq('club_id', clubId)
-    if (error) return setError(error.message)
-    reload()
-    setMsg('X feed removed. The Updates tab is hidden.')
   }
 
   return (
@@ -631,10 +608,10 @@ function SocialTab() {
 
       <div className="card space-y-3">
         <h2 className="h2">YouTube videos</h2>
-        <p className="text-sm text-slate-500">Connect your channel to show your latest videos on a <strong>Watch</strong> tab on your club page.</p>
+        <p className="text-sm text-slate-500">Connect your channel to show your latest videos on a <strong>YouTube</strong> tab on your club page.</p>
         {connected ? (
           <div className="flex items-center justify-between gap-3">
-            <p className="text-sm font-semibold text-green-700">Connected. Your Watch tab is showing.</p>
+            <p className="text-sm font-semibold text-green-700">Connected. Your YouTube tab is showing.</p>
             <button className="btn-outline min-h-[40px]" onClick={disconnectYoutube} disabled={ytBusy}>Disconnect</button>
           </div>
         ) : (
@@ -645,33 +622,6 @@ function SocialTab() {
             <button className="btn-primary" onClick={connectYoutube} disabled={ytBusy}>{ytBusy ? 'Connecting…' : 'Connect YouTube'}</button>
           </div>
         )}
-      </div>
-
-      <div className="card space-y-3">
-        <h2 className="h2">X feed</h2>
-        <p className="text-sm text-slate-500">Shows your latest posts on an <strong>Updates</strong> tab on your club page. To set it up:</p>
-        <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-700">
-          <li>On a computer, go to <a href="https://publish.x.com" target="_blank" rel="noreferrer" className="font-semibold text-brand underline">publish.x.com</a>.</li>
-          <li>Paste your X profile link (for example https://x.com/yourclub) and press the arrow.</li>
-          <li>Choose <strong>Embedded Timeline</strong>, then click <strong>Copy Code</strong>.</li>
-          <li>Paste the code below. Pasting just your profile link works too.</li>
-        </ol>
-        {xFeed ? (
-          <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-3">
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-green-700">Connected</p>
-              <a href={xFeed} target="_blank" rel="noreferrer" className="block truncate text-sm text-brand underline">{xFeed.replace('https://', '')}</a>
-            </div>
-            <button className="btn-outline min-h-[40px] shrink-0" onClick={removeXFeed}>Remove</button>
-          </div>
-        ) : null}
-        <Field label={xFeed ? 'Replace the feed' : 'Embed code or profile link'}>
-          <textarea className="input min-h-[88px] py-2 font-mono text-sm" placeholder='<a class="twitter-timeline" href="https://x.com/yourclub">…' value={xInput} onChange={(e) => setXInput(e.target.value)} />
-        </Field>
-        <button className="btn-primary" onClick={saveXFeed}>Save X feed</button>
-        <p className="text-xs text-slate-500">
-          X sometimes limits embedded feeds. If your feed does not load for fans, the Updates tab shows a link to your X profile instead.
-        </p>
       </div>
 
       <ErrorNote error={error} />
