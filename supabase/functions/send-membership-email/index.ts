@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
 
     const { data: m } = await admin.from('memberships').select('order_id, ends_at').eq('order_id', orderId).maybeSingle()
     const welcome = !!m // this order is the first one for that membership
-    const { data: plan } = await admin.from('membership_plans').select('name, ticket_discount_percent').eq('id', item.membership_plan_id).maybeSingle()
+    const { data: plan } = await admin.from('membership_plans').select('name, ticket_discount_percent, included_season_tickets').eq('id', item.membership_plan_id).maybeSingle()
     // For a renewal, the period end lives on the membership the plan belongs to.
     let ends = m?.ends_at as string | null | undefined
     if (!ends) {
@@ -49,11 +49,12 @@ Deno.serve(async (req) => {
     const renews = ends ? new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: tz }).format(new Date(ends)) : null
     const planName = plan?.name ?? item.description ?? 'Membership'
     const discount = plan?.ticket_discount_percent ?? 0
+    const seats = plan?.included_season_tickets ?? 0
     const link = site && club?.slug ? `${site}/club/${club.slug}?tab=memberships` : ''
 
     const heading = welcome ? `Welcome to ${esc(club?.name)}!` : 'Your membership has renewed'
     const intro = welcome
-      ? `You're now a member: <strong>${esc(planName)}</strong>.${discount > 0 ? ` You get ${discount}% off single-game tickets while your membership is active.` : ''}`
+      ? `You're now a member: <strong>${esc(planName)}</strong>.${discount > 0 ? ` You get ${discount}% off single-game tickets while your membership is active.` : ''}${seats > 0 ? ` Your ${seats} season ticket${seats > 1 ? 's are' : ' is'} already in your wallet, and new games are added automatically.` : ''}`
       : `Thank you for another year with ${esc(club?.name)}. Your <strong>${esc(planName)}</strong> membership has renewed.`
     const html = `<!doctype html><html><body style="margin:0;background:#f8fafc;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#0f172a">
       <div style="max-width:560px;margin:0 auto;padding:16px">

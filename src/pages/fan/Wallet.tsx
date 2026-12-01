@@ -39,7 +39,7 @@ function TicketScreen({ t, onClose }: { t: any; onClose: () => void }) {
         {t.status === 'used' && <span className="badge bg-amber-100 text-amber-800">Already scanned</span>}
         {t.status === 'void' && <span className="badge bg-red-100 text-red-700">Cancelled</span>}
         <div className="w-full rounded-xl bg-slate-50 p-3 text-left text-sm">
-          <p><span className="text-slate-500">Ticket</span> <strong>{t.ticket_products?.name ?? t.season_passes?.name ?? 'Ticket'}</strong></p>
+          <p><span className="text-slate-500">Ticket</span> <strong>{t.ticket_products?.name ?? t.season_passes?.name ?? (t.membership_id ? `${t.membership_plans?.name ?? 'Membership'} (member ticket)` : 'Ticket')}</strong></p>
           {t.holder_name && <p><span className="text-slate-500">Holder</span> <strong>{t.holder_name}</strong></p>}
         </div>
         <p className="text-xs text-slate-500">Turn your screen brightness up and show this code at the gate.</p>
@@ -57,7 +57,7 @@ export default function Wallet() {
     const { data, error } = await supabase
       .from('tickets')
       .select(
-        'id, qr_token, status, holder_name, game_id, games(id, title, starts_at, venue), ticket_products(name), season_passes(name), clubs(name, logo_path, primary_color, secondary_color, club_settings(timezone))',
+        'id, qr_token, status, holder_name, game_id, membership_id, games(id, title, starts_at, venue), ticket_products(name), season_passes(name), membership_plans(name), clubs(name, logo_path, primary_color, secondary_color, club_settings(timezone))',
       )
       .eq('holder_id', user!.id)
       .order('created_at', { ascending: false })
@@ -105,7 +105,7 @@ export default function Wallet() {
               {ts.map((t: any) => (
                 <button key={t.id} onClick={() => setOpen(t)} className="flex min-h-[52px] w-full items-center justify-between rounded-xl border border-slate-200 px-3 text-left hover:border-brand">
                   <span>
-                    <span className="block font-semibold">{t.ticket_products?.name ?? t.season_passes?.name ?? 'Ticket'}</span>
+                    <span className="block font-semibold">{t.ticket_products?.name ?? t.season_passes?.name ?? (t.membership_id ? `${t.membership_plans?.name ?? 'Membership'} (member ticket)` : 'Ticket')}</span>
                     {t.holder_name && <span className="block text-xs text-slate-500">{t.holder_name}</span>}
                   </span>
                   <span className="flex items-center gap-2">

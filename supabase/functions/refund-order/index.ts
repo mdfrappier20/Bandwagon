@@ -79,7 +79,12 @@ Deno.serve(async (req) => {
       if (isMembership && cancel_membership && subscriptionId) {
         const cr = await fetch(`https://api.stripe.com/v1/subscriptions/${subscriptionId}`, { method: 'DELETE', headers })
         if (!cr.ok && cr.status !== 404) console.error('Could not cancel subscription', subscriptionId, await cr.text())
-        await admin.from('memberships').update({ status: 'cancelled', ends_at: new Date().toISOString(), cancel_at_period_end: false }).eq('provider_subscription_id', subscriptionId)
+        const { data: ended } = await admin.from('memberships').update({ status: 'cancelled', ends_at: new Date().toISOString(), cancel_at_period_end: false }).eq('provider_subscription_id', subscriptionId).select('id')
+        // Included season tickets for upcoming games stop working too.
+        for (const m of ended ?? []) {
+          const { data: upcoming } = await admin.from('games').select('id').eq('club_id', order.club_id).gt('starts_at', new Date().toISOString())
+          if (upcoming?.length) await admin.from('tickets').update({ status: 'void' }).eq('membership_id', m.id).eq('status', 'valid').in('game_id', upcoming.map((g: any) => g.id))
+        }
       }
     }
 
