@@ -58,12 +58,12 @@ export default function Landing() {
       <section className="overflow-hidden bg-[#0C336A] px-4 pb-14 pt-10 text-white sm:pb-20 sm:pt-16">
         <div className="mx-auto grid max-w-5xl grid-cols-1 items-center gap-10 md:grid-cols-[1.3fr_1fr]">
           <div>
-            <p className="mb-3 text-sm font-semibold uppercase tracking-wide text-accent">Ticketing for clubs and the fans who back them</p>
+            <p className="mb-3 text-sm font-semibold uppercase tracking-wide text-accent">Ticketing for growing semi-pro clubs</p>
             <h1 className="text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-6xl">
-              Hop on the<br />Bandwagon.
+              Ticketing that keeps<br />more in your club.
             </h1>
             <p className="mt-5 max-w-xl text-lg text-white/80">
-              Every great club runs on people who show up. Bandwagon helps fans find the game and get through the gate, and gives clubs a simple way to sell, scan and grow the crowd.
+              Simple, low-cost ticketing for new and growing semi-pro teams in soccer, basketball, baseball, hockey and more. Sell, scan and grow your crowd, and put the money you save back into the club.
             </p>
             <div className="mt-7 grid grid-cols-1 gap-3 sm:max-w-md sm:grid-cols-2">
               <Link to="/signup?next=/create-club" className="btn-accent min-h-[52px] text-base">Create your club</Link>
@@ -71,7 +71,7 @@ export default function Landing() {
             </div>
             <p className="mt-4 text-sm text-white/70">No setup fee. No monthly fee. A flat 2% only when you sell a ticket.</p>
             <ul className="mt-6 flex flex-wrap gap-2 text-xs font-semibold">
-              {['Season tickets', 'QR scanning', 'Door sales', 'Your own club page'].map((t) => (
+              {['Soccer', 'Basketball', 'Baseball', 'Hockey', 'And more'].map((t) => (
                 <li key={t} className="rounded-full border border-white/25 px-3 py-1.5 text-white/90">{t}</li>
               ))}
             </ul>
@@ -80,17 +80,17 @@ export default function Landing() {
         </div>
       </section>
 
-      {/* The name */}
+      {/* Why */}
       <section className="px-4 py-14 sm:py-20">
         <div className="mx-auto max-w-3xl text-center">
-          <img src="/logo-mark.png" alt="" className="mx-auto h-14 w-14" />
-          <p className="mt-4 text-sm font-bold uppercase tracking-wide text-brand">Why Bandwagon</p>
-          <h2 className="mt-1 text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">The best thing a club can be is somewhere everyone wants to be.</h2>
+          <img src="/logo-mark.png" alt="" className="mx-auto h-12 w-12" />
+          <p className="mt-4 text-sm font-bold uppercase tracking-wide text-brand">Built for growing clubs</p>
+          <h2 className="mt-1 text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">Every dollar you don't spend on ticketing can go toward growth.</h2>
           <p className="mt-4 text-lg text-slate-600">
-            The original bandwagon carried the band at the head of the parade, and the whole town fell in behind it. Today, to jump on the bandwagon is to join something that is gathering momentum.
+            New and growing clubs have a lot to pay for: pitches and courts, travel, equipment, players and staff. Ticketing infrastructure shouldn't take a big bite out of that.
           </p>
           <p className="mt-3 text-lg text-slate-600">
-            That is what we want for every club on Bandwagon: more fans through the gate, louder stands, and plenty of room on the wagon for the next person.
+            That's why there are no setup or monthly fees here. You pay a flat 2% when you sell a ticket, so your costs grow only as your crowd does.
           </p>
         </div>
       </section>
@@ -100,7 +100,7 @@ export default function Landing() {
         <div className="mx-auto max-w-5xl">
           <p className="text-sm font-bold uppercase tracking-wide text-brand">For clubs</p>
           <h2 className="mt-1 text-3xl font-extrabold tracking-tight sm:text-4xl">Three jobs. One place.</h2>
-          <p className="mt-2 max-w-2xl text-slate-600">Everything a volunteer-run club needs for game day, set up in an afternoon.</p>
+          <p className="mt-2 max-w-2xl text-slate-600">Everything a growing club needs for game day, set up in an afternoon.</p>
           <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-3">
             {PILLARS.map((p) => (
               <div key={p.n} className="flex flex-col rounded-2xl border border-slate-200 bg-slate-50 p-5">
@@ -169,7 +169,7 @@ export default function Landing() {
       {/* How it works */}
       <section className="bg-white px-4 py-14 sm:py-20">
         <div className="mx-auto max-w-5xl">
-          <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">On the wagon in three steps</h2>
+          <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Get started in three steps</h2>
           <ol className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
             {STEPS.map((s) => (
               <li key={s.n} className="flex gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-5">
@@ -187,8 +187,8 @@ export default function Landing() {
       {/* Closing */}
       <section className="bg-[#0C336A] px-4 py-14 text-white sm:py-20">
         <div className="mx-auto max-w-5xl text-center">
-          <h2 className="text-3xl font-extrabold tracking-tight sm:text-5xl">Room for everyone on the wagon.</h2>
-          <p className="mx-auto mt-3 max-w-xl text-white/75">Fans can start browsing right away. Clubs can be set up today.</p>
+          <h2 className="text-3xl font-extrabold tracking-tight sm:text-5xl">Put more of every ticket back into your club.</h2>
+          <p className="mx-auto mt-3 max-w-xl text-white/75">Clubs can be set up today. Fans can start browsing right away.</p>
           <div className="mx-auto mt-7 grid max-w-md grid-cols-1 gap-3 sm:grid-cols-2">
             <Link to="/signup?next=/create-club" className="btn-accent min-h-[52px] text-base">Create your club</Link>
             <Link to="/explore" className="btn min-h-[52px] border border-white/40 text-base text-white hover:bg-white/10">Browse events</Link>
