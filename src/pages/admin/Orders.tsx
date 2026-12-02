@@ -87,10 +87,10 @@ export function OrdersList() {
     <div className="page space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="h1">Orders</h1>
-        <div className="flex flex-wrap items-center gap-2 [&>*]:whitespace-nowrap">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center [&>*]:justify-center [&>*]:whitespace-nowrap [&>*]:text-center">
           <button className="btn-outline" onClick={exportCsv} disabled={exporting}>{exporting ? 'Exporting…' : 'Export CSV'}</button>
           <Link to="/admin/orders/new?type=comp" className="btn-outline">Comp tickets</Link>
-          <Link to="/admin/orders/new" className="btn-primary">New order</Link>
+          <Link to="/admin/orders/new" className="btn-primary col-span-2 sm:col-auto">New order</Link>
         </div>
       </div>
       <ErrorNote error={exportError} />
