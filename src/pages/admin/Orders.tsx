@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { callFn, supabase } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
 import { centsToDollars, dollarsToCents, fmtDate, fmtTime, formatMoney, DEFAULT_TZ } from '../../lib/format'
@@ -89,6 +89,7 @@ export function OrdersList() {
         <h1 className="h1">Orders</h1>
         <div className="flex items-center gap-2">
           <button className="btn-outline" onClick={exportCsv} disabled={exporting}>{exporting ? 'Exporting…' : 'Export CSV'}</button>
+          <Link to="/admin/orders/new?type=comp" className="btn-outline">Comp tickets</Link>
           <Link to="/admin/orders/new" className="btn-primary">New order</Link>
         </div>
       </div>
@@ -155,6 +156,20 @@ export function OrderDetail() {
   const isMembership = order.order_items.some((i: any) => i.item_type === 'membership')
   const isSeason = order.order_items.some((i: any) => i.item_type === 'season_pass')
 
+  async function cancelComp() {
+    const what = isSeason ? 'This cancels every ticket on this complimentary season ticket, including games added later.' : 'This cancels every ticket on this complimentary order.'
+    if (!confirm(`${what} It can't be undone. Continue?`)) return
+    setBusy(true)
+    setError(null)
+    try {
+      await callFn('create-manual-order', { club_id: order.club_id, cancel_order_id: order.id })
+      d.reload?.()
+    } catch (err: any) {
+      setError(err.message)
+    }
+    setBusy(false)
+  }
+
   async function refund(e: FormEvent) {
     e.preventDefault()
     const cents = dollarsToCents(amount)
@@ -201,6 +216,15 @@ export function OrderDetail() {
           </p>
         )}
       </div>
+
+      {order.order_type === 'comp' && order.status === 'paid' && (
+        <section className="card space-y-2">
+          <h2 className="h2">Cancel complimentary tickets</h2>
+          <p className="text-sm text-slate-500">Issued by mistake? This voids every ticket on this order{isSeason ? ' and stops new games being added to it' : ''}.</p>
+          <ErrorNote error={error} />
+          <button className="btn-outline" onClick={cancelComp} disabled={busy}>{busy ? 'Cancelling…' : 'Cancel these tickets'}</button>
+        </section>
+      )}
 
       {tickets.length > 0 && <section className="card space-y-2">
         <h2 className="h2">Tickets</h2>
@@ -267,9 +291,12 @@ export function NewOrder() {
   const { activeClub } = useAuth()
   const clubId = activeClub!.club_id
   const nav = useNavigate()
+  const [params] = useSearchParams()
   const [gameId, setGameId] = useState('')
   const [qty, setQty] = useState<Record<string, number>>({})
-  const [type, setType] = useState<'box_office' | 'comp'>('box_office')
+  const [type, setType] = useState<'box_office' | 'comp'>(params.get('type') === 'comp' ? 'comp' : 'box_office')
+  const [kind, setKind] = useState<'game' | 'season'>('game')
+  const [passId, setPassId] = useState('')
   const [reason, setReason] = useState('')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -288,6 +315,11 @@ export function NewOrder() {
     return data ?? []
   }, [clubId])
 
+  const passes = useAsync(async () => {
+    const { data } = await supabase.from('season_passes').select('id, name').eq('club_id', clubId).eq('active', true).order('name')
+    return data ?? []
+  }, [clubId])
+
   const products = useAsync(async () => {
     if (!gameId) return []
     const { data } = await supabase.from('ticket_products').select('id, name, price_cents, quantity, sold_count').eq('game_id', gameId).eq('active', true).order('sort_order')
@@ -300,19 +332,24 @@ export function NewOrder() {
   async function submit(e: FormEvent) {
     e.preventDefault()
     setError(null)
-    if (!gameId || lines.length === 0) return setError('Choose a game and at least one ticket.')
+    const season = type === 'comp' && kind === 'season'
+    if (season) {
+      if (!passId) return setError('Choose a season ticket.')
+    } else if (!gameId || lines.length === 0) return setError('Choose a game and at least one ticket.')
     if (type === 'comp' && !reason) return setError('Complimentary tickets need a reason.')
+    if (season && !email) return setError('Add the ticket holder’s email so the season ticket reaches them.')
     setBusy(true)
     try {
       const { order_id } = await callFn<{ order_id: string }>('create-manual-order', {
         club_id: clubId,
-        game_id: gameId,
+        game_id: season ? undefined : gameId,
+        season_pass_id: season ? passId : undefined,
         order_type: type,
         comp_reason: type === 'comp' ? reason : undefined,
         payment_note: type === 'box_office' ? note : undefined,
         holder_name: name || undefined,
         holder_email: email || undefined,
-        lines: lines.map((p: any) => ({ product_id: p.id, qty: qty[p.id] })),
+        lines: season ? undefined : lines.map((p: any) => ({ product_id: p.id, qty: qty[p.id] })),
       })
       nav(`/admin/orders/${order_id}`, { replace: true })
     } catch (err: any) {
@@ -324,7 +361,24 @@ export function NewOrder() {
   return (
     <form onSubmit={submit} className="page max-w-xl space-y-4">
       <Link to="/admin/orders" className="text-sm font-semibold text-brand">← Orders</Link>
-      <h1 className="h1">New order</h1>
+      <h1 className="h1">{type === 'comp' ? 'Comp tickets' : 'New order'}</h1>
+      {type === 'comp' && (
+        <div className="flex gap-2">
+          <button type="button" className={kind === 'game' ? 'btn-primary' : 'btn-outline'} onClick={() => setKind('game')}>Single game</button>
+          <button type="button" className={kind === 'season' ? 'btn-primary' : 'btn-outline'} onClick={() => setKind('season')}>Season ticket</button>
+        </div>
+      )}
+      {type === 'comp' && kind === 'season' ? (
+        <div className="card space-y-4">
+          <Field label="Season ticket" hint="Includes every game currently on sale, and new games are added automatically as they go on sale.">
+            <select className="input" value={passId} onChange={(e) => setPassId(e.target.value)}>
+              <option value="">Choose a season ticket…</option>
+              {(passes.data ?? []).map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </Field>
+          {passes.data && passes.data.length === 0 && <p className="text-sm text-slate-500">You don't have any season tickets set up yet. Add one in Settings → Season tickets.</p>}
+        </div>
+      ) : (
       <div className="card space-y-4">
         <Field label="Game">
           <select className="input" value={gameId} onChange={(e) => { setGameId(e.target.value); setQty({}) }}>
@@ -342,10 +396,11 @@ export function NewOrder() {
           </div>
         ))}
       </div>
+      )}
 
       <div className="card space-y-4">
         <div className="flex gap-2">
-          <button type="button" className={type === 'box_office' ? 'btn-primary' : 'btn-outline'} onClick={() => setType('box_office')}>Box office sale</button>
+          <button type="button" className={type === 'box_office' ? 'btn-primary' : 'btn-outline'} onClick={() => { setType('box_office'); setKind('game') }}>Box office sale</button>
           <button type="button" className={type === 'comp' ? 'btn-primary' : 'btn-outline'} onClick={() => setType('comp')}>Complimentary</button>
         </div>
         {type === 'comp' ? (
@@ -361,7 +416,7 @@ export function NewOrder() {
           </Field>
         )}
         <Field label="Ticket holder name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></Field>
-        <Field label="Ticket holder email (optional)" hint="If they have a Bandwagon account, the tickets appear in their wallet.">
+        <Field label={type === 'comp' && kind === 'season' ? 'Ticket holder email (required)' : 'Ticket holder email (optional)'} hint="If they have a Bandwagon account, the tickets appear in their wallet.">
           <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
         <p className="text-lg font-extrabold">Total {formatMoney(total)}</p>

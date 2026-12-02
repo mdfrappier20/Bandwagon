@@ -40,13 +40,41 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   try {
     const user = await caller(req)
-    const { club_id, game_id, order_type, comp_reason, payment_note, holder_name, holder_email, lines } = await req.json()
+    const body = await req.json()
+    const { club_id, game_id, order_type, comp_reason, payment_note, holder_name, holder_email, lines, season_pass_id, cancel_order_id } = body
+    if (cancel_order_id) {
+      const { data: m } = await admin.from('club_members').select('role').eq('club_id', club_id).eq('user_id', user.id).maybeSingle()
+      if (!m || !['owner', 'admin'].includes(m.role)) throw new HttpError(403, 'Only club admins can cancel orders.')
+      const { data: o } = await admin.from('orders').select('id, club_id, order_type, status').eq('id', cancel_order_id).maybeSingle()
+      if (!o || o.club_id !== club_id || o.order_type !== 'comp' || o.status !== 'paid') throw new HttpError(400, 'Only active complimentary orders can be cancelled here.')
+      const { error: cErr } = await admin.rpc('cancel_comp_order', { p_order: cancel_order_id })
+      if (cErr) throw new HttpError(500, cErr.message)
+      return json({ ok: true })
+    }
     if (!['box_office', 'comp'].includes(order_type)) throw new HttpError(400, 'Choose box office or complimentary.')
     if (order_type === 'comp' && !comp_reason) throw new HttpError(400, 'Complimentary tickets need a reason.')
-    if (!Array.isArray(lines) || lines.length === 0) throw new HttpError(400, 'Choose at least one ticket.')
+    if (!season_pass_id && (!Array.isArray(lines) || lines.length === 0)) throw new HttpError(400, 'Choose at least one ticket.')
+    if (season_pass_id && order_type !== 'comp') throw new HttpError(400, 'Season tickets can only be issued here as complimentary.')
 
     const { data: member } = await admin.from('club_members').select('role').eq('club_id', club_id).eq('user_id', user.id).maybeSingle()
     if (!member || !['owner', 'admin'].includes(member.role)) throw new HttpError(403, 'Only club admins can create orders.')
+
+    if (season_pass_id) {
+      const { data: pass } = await admin.from('season_passes').select('id, club_id, name').eq('id', season_pass_id).maybeSingle()
+      if (!pass || pass.club_id !== club_id) throw new HttpError(400, 'That season ticket is not available.')
+      const sEmail = holder_email ? String(holder_email).trim().toLowerCase() : null
+      let sHolder: string | null = null
+      if (sEmail) {
+        const { data: p } = await admin.from('profiles').select('id').eq('email', sEmail).maybeSingle()
+        sHolder = p?.id ?? null
+      }
+      const { data: sOrder, error: sErr } = await admin.rpc('fulfill_comp_season_pass', {
+        p: { club_id, season_pass_id, buyer_id: user.id, holder_id: sHolder, holder_name: holder_name || null, holder_email: sEmail, comp_reason, name: pass.name },
+      })
+      if (sErr) throw new HttpError(500, sErr.message)
+      if (sOrder && sEmail) await sendTicketEmail(sOrder)
+      return json({ order_id: sOrder })
+    }
 
     const { data: game } = await admin.from('games').select('id, club_id, status').eq('id', game_id).maybeSingle()
     if (!game || game.club_id !== club_id || game.status === 'cancelled') throw new HttpError(400, 'That game is not available.')
