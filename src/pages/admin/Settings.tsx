@@ -638,6 +638,34 @@ function Integrations() {
         {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
         <button className="btn-primary" onClick={save}>Save</button>
       </div>
+      <div className="space-y-2 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+        <p className="font-bold">Do this once in Google Analytics so sales are credited correctly</p>
+        <p>Fans pay on Stripe's page and then come back to your site. Without this step, GA4 can count that return as a visit from Stripe and attribute your sales to "stripe.com / referral" instead of where the fan really came from (Google, Instagram, email and so on).</p>
+        <ol className="list-decimal space-y-1 pl-5">
+          <li>In Google Analytics, open <strong>Admin</strong>, then <strong>Data streams</strong>, and choose your website stream.</li>
+          <li>Click <strong>Configure tag settings</strong>, then <strong>Show all</strong>, then <strong>List unwanted referrals</strong>.</li>
+          <li>Choose <strong>Add condition</strong>, set it to <strong>Referral domain contains</strong>, and paste the domain below.</li>
+          <li>Click <strong>Save</strong>. It applies to new visits within a day.</li>
+        </ol>
+        <div className="flex items-center gap-2">
+          <code className="flex-1 rounded-lg bg-white px-3 py-2 font-mono text-sm">checkout.stripe.com</code>
+          <button
+            className="btn-outline min-h-[40px] px-3"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText('checkout.stripe.com')
+                setMsg('Copied checkout.stripe.com')
+                setTimeout(() => setMsg(null), 2500)
+              } catch {
+                /* the domain is shown above to copy by hand */
+              }
+            }}
+          >
+            Copy
+          </button>
+        </div>
+        <p className="text-xs text-amber-900">Google calls this the unwanted referrals list. The "configure your domains" cross-domain setting is a different one and won't work here, because Stripe's page can't carry your analytics tag.</p>
+      </div>
       <div className="card space-y-2 text-sm text-slate-600">
         <p className="font-bold text-ink">What gets sent</p>
         <ul className="list-disc space-y-1 pl-5">
@@ -649,7 +677,6 @@ function Integrations() {
         <p className="font-bold text-ink">Good to know</p>
         <ul className="list-disc space-y-1 pl-5">
           <li>Payment happens on Stripe's own page, so Bandwagon reports the purchase when the fan comes back to your confirmation page. A fan who closes the tab right after paying may not be counted.</li>
-          <li>In GA4, add <strong>checkout.stripe.com</strong> under Admin, Data streams, Configure tag settings, List unwanted referrals. Otherwise purchases may show as coming from Stripe.</li>
           <li>Renewals, refunds and door sales happen away from the website, so they are not reported.</li>
           <li>Events appear within a few minutes in Reports, Realtime. Use DebugView to check them.</li>
           <li>Depending on where your fans are, you may need to mention analytics in your own privacy notice.</li>
