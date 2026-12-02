@@ -43,6 +43,12 @@ export default function Account() {
         <button className="btn-primary" onClick={save}>Save</button>
       </div>
 
+      <div className="card space-y-2">
+        <p className="font-bold">Memberships</p>
+        <p className="text-sm text-slate-500">See your memberships, renewal dates, and stop or resume renewing.</p>
+        <Link to="/memberships" className="btn-outline w-full">My memberships</Link>
+      </div>
+
       {availableModes.length > 1 && (
         <div className="card space-y-2">
           <p className="font-bold">Switch area</p>

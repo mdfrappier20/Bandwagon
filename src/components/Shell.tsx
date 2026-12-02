@@ -74,6 +74,9 @@ export function AccountMenu({ dark = true }: { dark?: boolean }) {
                   ))}
               </div>
             )}
+            <Link to="/memberships" onClick={() => setOpen(false)} className="block min-h-[44px] rounded-lg px-3 py-3 text-sm font-medium hover:bg-slate-50">
+              My memberships
+            </Link>
             <Link to="/account" onClick={() => setOpen(false)} className="block min-h-[44px] rounded-lg px-3 py-3 text-sm font-medium hover:bg-slate-50">
               Account
             </Link>
@@ -129,6 +132,7 @@ export function FanLayout() {
                 <NavLink to="/" end className={link}>Home</NavLink>
                 {user && <NavLink to="/following" className={link}>Following</NavLink>}
                 <NavLink to="/wallet" className={link}>My tickets</NavLink>
+                {user && <NavLink to="/memberships" className={link}>Memberships</NavLink>}
               </>
             )}
           </nav>

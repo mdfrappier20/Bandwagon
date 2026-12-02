@@ -13,6 +13,7 @@ import Fixture from './pages/fan/Fixture'
 import { Checkout, CheckoutSuccess } from './pages/fan/Checkout'
 import Wallet from './pages/fan/Wallet'
 import Following from './pages/fan/Following'
+import MyMemberships from './pages/fan/MyMemberships'
 import Account from './pages/fan/Account'
 import CreateClub from './pages/admin/CreateClub'
 import Dashboard from './pages/admin/Dashboard'
@@ -57,6 +58,7 @@ export default function App() {
           <Route path="/checkout" element={<RequireAuth><Checkout /></RequireAuth>} />
           <Route path="/checkout/success" element={<RequireAuth><CheckoutSuccess /></RequireAuth>} />
           <Route path="/following" element={<RequireAuth><Following /></RequireAuth>} />
+          <Route path="/memberships" element={<RequireAuth><MyMemberships /></RequireAuth>} />
           <Route path="/wallet" element={<RequireAuth><Wallet /></RequireAuth>} />
           <Route path="/account" element={<RequireAuth><Account /></RequireAuth>} />
           <Route path="/create-club" element={<RequireAuth><CreateClub /></RequireAuth>} />
