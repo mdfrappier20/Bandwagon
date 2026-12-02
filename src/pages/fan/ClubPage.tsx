@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { callFn, supabase, publicImage } from '../../lib/supabase'
 import { SOCIALS, safeWebsite } from '../../lib/social'
 import { brandVars } from '../../lib/brand'
@@ -11,12 +11,15 @@ import { RichView, isBlankRich } from '../../components/RichText'
 import { FACILITIES, FacilityIcon } from '../../lib/venue'
 import { Crest, Empty, ErrorNote, Matchup, Modal, Spinner, useAsync } from '../../components/ui'
 
+const TAB_ANCHORS: Record<string, string> = { tickets: 'games', season: 'season-tickets', memberships: 'memberships', venue: 'venue', watch: 'youtube' }
+
 export default function ClubPage() {
   const { slug } = useParams()
   const { user } = useAuth()
   const nav = useNavigate()
   const [following, setFollowing] = useState<boolean | null>(null)
-  const [params, setParams] = useSearchParams()
+  const [params] = useSearchParams()
+  const { hash } = useLocation()
 
   const club = useAsync(async () => {
     const { data: c, error } = await supabase
@@ -62,7 +65,9 @@ export default function ClubPage() {
   if (plans.length > 0) tabs.push(['memberships', 'Memberships'])
   if (venues.length > 0) tabs.push(['venue', 'Venue'])
   if (settings?.youtube_channel_id) tabs.push(['watch', 'YouTube'])
-  const wanted = params.get('tab') ?? 'tickets'
+  // Each tab has its own link, e.g. /club/my-club#venue. The older ?tab= links still work.
+  const fromHash = Object.keys(TAB_ANCHORS).find((k) => TAB_ANCHORS[k] === hash.replace(/^#/, '').toLowerCase())
+  const wanted = fromHash ?? params.get('tab') ?? 'tickets'
   const tab = tabs.some(([k]) => k === wanted) ? wanted : 'tickets'
 
   async function toggleFollow() {
@@ -137,15 +142,16 @@ export default function ClubPage() {
         {tabs.length > 1 && (
           <nav className="mx-auto flex w-full max-w-5xl gap-1 overflow-x-auto px-2 sm:px-4 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Club page sections" role="tablist">
             {tabs.map(([k, label]) => (
-              <button
+              <Link
                 key={k}
                 role="tab"
                 aria-selected={tab === k}
-                onClick={() => setParams(k === 'tickets' ? {} : { tab: k }, { replace: true })}
+                replace
+                to={{ hash: `#${TAB_ANCHORS[k]}` }}
                 className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-t-xl px-3 text-sm font-bold sm:px-4 ${tab === k ? 'bg-slate-50 text-ink' : 'hover:bg-white/10'}`}
               >
                 {label}
-              </button>
+              </Link>
             ))}
           </nav>
         )}
@@ -276,7 +282,7 @@ function SeasonTab({ clubName, clubSlug, onSale, passes, contactEmail, website }
   const [error, setError] = useState<string | null>(null)
 
   async function buy(id: string) {
-    if (!user) return nav(`/login?next=${encodeURIComponent(`/club/${clubSlug}?tab=season`)}`)
+    if (!user) return nav(`/login?next=${encodeURIComponent(`/club/${clubSlug}#season-tickets`)}`)
     setBusy(id)
     setError(null)
     try {
@@ -338,7 +344,7 @@ function MembershipsTab({ clubName, clubSlug, tz, onSale, plans, mine, onChanged
   const [error, setError] = useState<string | null>(null)
 
   async function join(id: string) {
-    if (!user) return nav(`/login?next=${encodeURIComponent(`/club/${clubSlug}?tab=memberships`)}`)
+    if (!user) return nav(`/login?next=${encodeURIComponent(`/club/${clubSlug}#memberships`)}`)
     setBusy(id)
     setError(null)
     try {
