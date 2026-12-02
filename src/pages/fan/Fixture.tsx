@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { supabase, publicImage } from '../../lib/supabase'
 import { brandVars } from '../../lib/brand'
 import { clubTz, writeBasket } from '../../lib/club'
 import { bookingFeeCents, fmtDate, fmtTime, formatMoney } from '../../lib/format'
 import { useAuth } from '../../lib/auth'
+import { dollars, track, useClubAnalytics } from '../../lib/analytics'
 import { Crest, Empty, ErrorNote, Matchup, Spinner, useAsync } from '../../components/ui'
 
 export default function Fixture() {
@@ -16,7 +17,7 @@ export default function Fixture() {
   const data = useAsync(async () => {
     const { data: game, error } = await supabase
       .from('games')
-      .select('*, club_teams(logo_path), clubs(id, slug, name, logo_path, is_public, primary_color, secondary_color, booking_fee_bps, club_settings(timezone, refund_policy))')
+      .select('*, club_teams(logo_path), clubs(id, slug, name, logo_path, is_public, primary_color, secondary_color, booking_fee_bps, club_settings(timezone, refund_policy, ga4_measurement_id))')
       .eq('id', id)
       .maybeSingle()
     if (error) throw error
@@ -30,6 +31,21 @@ export default function Fixture() {
       .order('price_cents', { ascending: false })
     return { game, products: products ?? [] }
   }, [id])
+
+  const gaSettings = data.data?.game?.clubs?.club_settings
+  const gaId = (Array.isArray(gaSettings) ? gaSettings[0] : gaSettings)?.ga4_measurement_id
+  useClubAnalytics(gaId)
+  const viewedGame = data.data?.game?.id
+  useEffect(() => {
+    if (!data.data || !gaId) return
+    const { game: g, products: ps } = data.data
+    track('view_item', {
+      currency: 'USD',
+      value: ps.length ? dollars(Math.min(...ps.map((x: any) => x.price_cents))) : 0,
+      items: ps.map((x: any) => ({ item_id: x.id, item_name: x.name, item_category: 'Ticket', item_brand: g.clubs?.name, item_variant: g.title, price: dollars(x.price_cents), quantity: 1 })),
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewedGame, gaId])
 
   if (data.loading) return <Spinner />
   if (data.error) return <div className="page"><ErrorNote error={data.error} /></div>

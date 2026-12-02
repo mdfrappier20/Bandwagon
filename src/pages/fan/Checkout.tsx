@@ -6,6 +6,7 @@ import { brandVars } from '../../lib/brand'
 import { clubTz, readBasket, writeBasket } from '../../lib/club'
 import { bookingFeeCents, fmtDate, fmtTime, formatMoney } from '../../lib/format'
 import { Empty, ErrorNote, Spinner, useAsync } from '../../components/ui'
+import { dollars, track, trackPurchaseOnce, useClubAnalytics } from '../../lib/analytics'
 
 export function Checkout() {
   const nav = useNavigate()
@@ -17,7 +18,7 @@ export function Checkout() {
     if (!basket) return null
     const { data: game } = await supabase
       .from('games')
-      .select('id, title, starts_at, venue, club_id, clubs(name, slug, primary_color, secondary_color, booking_fee_bps, club_settings(timezone))')
+      .select('id, title, starts_at, venue, club_id, clubs(name, slug, primary_color, secondary_color, booking_fee_bps, club_settings(timezone, ga4_measurement_id))')
       .eq('id', basket.gameId)
       .maybeSingle()
     const { data: products } = await supabase
@@ -31,6 +32,9 @@ export function Checkout() {
     }
     return game ? { game, products: products ?? [], pct } : null
   }, [])
+
+  const gaSettings = (data.data?.game?.clubs as any)?.club_settings
+  useClubAnalytics((Array.isArray(gaSettings) ? gaSettings[0] : gaSettings)?.ga4_measurement_id)
 
   if (!basket) return <div className="page"><Empty title="Your basket is empty"><Link className="font-semibold text-brand" to="/">Find a game</Link></Empty></div>
   if (data.loading) return <Spinner />
@@ -47,6 +51,11 @@ export function Checkout() {
   async function pay() {
     setBusy(true)
     setError(null)
+    track('begin_checkout', {
+      currency: 'USD',
+      value: dollars(subtotal + fee),
+      items: lines.map((l) => ({ item_id: l.productId, item_name: l.product!.name, item_category: 'Ticket', item_brand: club.name, item_variant: game.title, price: dollars(unitOf(l.product!.price_cents)), quantity: l.qty })),
+    })
     try {
       const { url } = await callFn<{ url: string }>('create-checkout', {
         game_id: basket!.gameId,
@@ -118,10 +127,13 @@ export function CheckoutSuccess() {
     const poll = async () => {
       // The order is created by the payment webhook, which can take a few seconds.
       const { data } = planId
-        ? await supabase.from('memberships').select('id').eq('plan_id', planId).eq('user_id', user?.id ?? '').in('status', ['active', 'past_due']).limit(1).maybeSingle()
+        ? await supabase.from('memberships').select('id, order_id').eq('plan_id', planId).eq('user_id', user?.id ?? '').in('status', ['active', 'past_due']).limit(1).maybeSingle()
         : await supabase.from('orders').select('id, order_number, total_cents').eq('provider_session_id', sessionId).maybeSingle()
       if (stop) return
-      if (data) return setOrder(data)
+      if (data) {
+        reportPurchase(planId ? (data as any).order_id : (data as any).id)
+        return setOrder(data)
+      }
       if (++tries > 20) return setWaited(true)
       setTimeout(poll, 1500)
     }
@@ -177,4 +189,35 @@ export function CheckoutSuccess() {
       )}
     </div>
   )
+}
+
+/** Sends the GA4 purchase event for a finished order to the club's own analytics property, once per order. */
+async function reportPurchase(orderId: string | null | undefined) {
+  if (!orderId) return
+  try {
+    const { data: o } = await supabase
+      .from('orders')
+      .select('id, order_number, currency, booking_fee_cents, total_cents, order_items(id, item_type, description, quantity, unit_price_cents, ticket_product_id, season_pass_id, membership_plan_id), clubs(name, club_settings(ga4_measurement_id))')
+      .eq('id', orderId)
+      .maybeSingle()
+    if (!o) return
+    const club: any = (o as any).clubs
+    const gaId = (Array.isArray(club?.club_settings) ? club.club_settings[0] : club?.club_settings)?.ga4_measurement_id
+    const category: Record<string, string> = { ticket: 'Ticket', season_pass: 'Season ticket', membership: 'Membership' }
+    trackPurchaseOnce(gaId, String(o.order_number ?? o.id), {
+      currency: String(o.currency ?? 'usd').toUpperCase(),
+      value: dollars(o.total_cents),
+      shipping: dollars(o.booking_fee_cents ?? 0), // the booking fee, so value = items + shipping
+      items: ((o as any).order_items ?? []).map((i: any) => ({
+        item_id: i.ticket_product_id ?? i.season_pass_id ?? i.membership_plan_id ?? i.id,
+        item_name: i.description ?? 'Ticket',
+        item_category: category[i.item_type] ?? 'Ticket',
+        item_brand: club?.name,
+        price: dollars(i.unit_price_cents),
+        quantity: i.quantity,
+      })),
+    })
+  } catch {
+    /* analytics must never get in the way of the confirmation page */
+  }
 }

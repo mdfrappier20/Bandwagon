@@ -6,6 +6,7 @@ import { brandVars } from '../../lib/brand'
 import { clubTz } from '../../lib/club'
 import { fmtDate, fmtMonth, fmtTime, formatMoney } from '../../lib/format'
 import { useAuth } from '../../lib/auth'
+import { dollars, track, useClubAnalytics } from '../../lib/analytics'
 import { SocialIcon } from '../../components/SocialIcon'
 import { RichView, isBlankRich } from '../../components/RichText'
 import { FACILITIES, FacilityIcon } from '../../lib/venue'
@@ -24,7 +25,7 @@ export default function ClubPage() {
   const club = useAsync(async () => {
     const { data: c, error } = await supabase
       .from('clubs')
-      .select('*, club_settings(timezone, description, contact_email, website_url, address, refund_policy, social_links, youtube_channel_id, season_tickets_on_sale, memberships_on_sale)')
+      .select('*, club_settings(timezone, description, contact_email, website_url, address, refund_policy, social_links, youtube_channel_id, season_tickets_on_sale, memberships_on_sale, ga4_measurement_id)')
       .eq('slug', slug)
       .eq('status', 'active')
       .maybeSingle()
@@ -48,6 +49,9 @@ export default function ClubPage() {
     setFollowing(!!f.data)
     return { club: c, games: games ?? [], passes: passes.data ?? [], venues: venues.data ?? [], sponsors: sponsors.data ?? [], plans: plans.data ?? [], mine: mine.data ?? [] }
   }, [slug, user?.id])
+
+  const gaSettings = club.data?.club?.club_settings
+  useClubAnalytics((Array.isArray(gaSettings) ? gaSettings[0] : gaSettings)?.ga4_measurement_id)
 
   if (club.loading) return <Spinner />
   if (club.error) return <div className="page"><ErrorNote error={club.error} /></div>
@@ -288,6 +292,8 @@ function SeasonTab({ clubName, clubSlug, onSale, passes, contactEmail, website }
 
   async function buy(id: string) {
     if (!user) return nav(`/login?next=${encodeURIComponent(`/club/${clubSlug}#season-tickets`)}`)
+    const pass = passes.find((x) => x.id === id)
+    if (pass) track('begin_checkout', { currency: 'USD', value: dollars(pass.price_cents), items: [{ item_id: pass.id, item_name: pass.name, item_category: 'Season ticket', item_brand: clubName, price: dollars(pass.price_cents), quantity: 1 }] })
     setBusy(id)
     setError(null)
     try {
@@ -350,6 +356,8 @@ function MembershipsTab({ clubName, clubSlug, tz, onSale, plans, mine, onChanged
 
   async function join(id: string) {
     if (!user) return nav(`/login?next=${encodeURIComponent(`/club/${clubSlug}#memberships`)}`)
+    const plan = plans.find((x) => x.id === id)
+    if (plan) track('begin_checkout', { currency: 'USD', value: dollars(plan.price_cents), items: [{ item_id: plan.id, item_name: plan.name, item_category: 'Membership', item_brand: clubName, price: dollars(plan.price_cents), quantity: 1 }] })
     setBusy(id)
     setError(null)
     try {

@@ -9,8 +9,8 @@ import { FACILITIES } from '../../lib/venue'
 import { RichEditor } from '../../components/RichText'
 import { Crest, Empty, ErrorNote, Field, Spinner, Toggle, useAsync } from '../../components/ui'
 
-type Tab = 'details' | 'branding' | 'teams' | 'tickets' | 'season' | 'memberships' | 'venues' | 'sponsors' | 'social' | 'payments' | 'admin'
-const TABS: [Tab, string][] = [['details', 'Club details'], ['branding', 'Branding'], ['teams', 'Teams'], ['tickets', 'Ticket types'], ['season', 'Season tickets'], ['memberships', 'Memberships'], ['venues', 'Venues'], ['sponsors', 'Sponsors'], ['social', 'Social & feeds'], ['payments', 'Payments'], ['admin', 'Admin']]
+type Tab = 'details' | 'branding' | 'teams' | 'tickets' | 'season' | 'memberships' | 'venues' | 'sponsors' | 'social' | 'integrations' | 'payments' | 'admin'
+const TABS: [Tab, string][] = [['details', 'Club details'], ['branding', 'Branding'], ['teams', 'Teams'], ['tickets', 'Ticket types'], ['season', 'Season tickets'], ['memberships', 'Memberships'], ['venues', 'Venues'], ['sponsors', 'Sponsors'], ['social', 'Social & feeds'], ['integrations', 'Integrations'], ['payments', 'Payments'], ['admin', 'Admin']]
 
 export default function Settings() {
   const [params, setParams] = useSearchParams()
@@ -80,6 +80,7 @@ export default function Settings() {
           {tab === 'venues' && <Venues />}
           {tab === 'sponsors' && <Sponsors />}
           {tab === 'social' && <SocialTab />}
+          {tab === 'integrations' && <Integrations />}
           {tab === 'payments' && <Payments />}
           {tab === 'admin' && <AdminTab />}
         </div>
@@ -600,6 +601,63 @@ function TicketTypes() {
 }
 
 /* ---------- Social links, YouTube ---------- */
+
+function Integrations() {
+  const { clubId, data, loading, reload } = useClubRows()
+  const [id, setId] = useState('')
+  const [msg, setMsg] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (data?.settings) setId((data.settings.ga4_measurement_id as string | null) ?? '')
+  }, [data])
+  if (loading || !data) return <Spinner />
+
+  async function save() {
+    setError(null)
+    setMsg(null)
+    const v = id.trim().toUpperCase()
+    if (v && !/^G-[A-Z0-9]{4,20}$/.test(v)) return setError('A GA4 Measurement ID looks like G-ABC123DEF4. You can find it in Google Analytics under Admin, Data streams.')
+    const { error } = await supabase.from('club_settings').update({ ga4_measurement_id: v || null }).eq('club_id', clubId)
+    if (error) return setError(error.message)
+    setId(v)
+    reload()
+    setMsg(v ? 'Saved. Analytics is now running on your club pages.' : 'Analytics removed from your club pages.')
+    setTimeout(() => setMsg(null), 4000)
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="card space-y-3">
+        <div>
+          <p className="font-bold">Google Analytics 4</p>
+          <p className="text-sm text-slate-500">Add your Measurement ID and Bandwagon measures your club pages and ticket sales in your own Google Analytics property.</p>
+        </div>
+        <Field label="Measurement ID"><input className="input" placeholder="G-XXXXXXXXXX" autoCapitalize="characters" value={id} onChange={(e) => setId(e.target.value)} /></Field>
+        <ErrorNote error={error} />
+        {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
+        <button className="btn-primary" onClick={save}>Save</button>
+      </div>
+      <div className="card space-y-2 text-sm text-slate-600">
+        <p className="font-bold text-ink">What gets sent</p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li><strong>page_view</strong> for your club page, each tab, game pages and checkout.</li>
+          <li><strong>view_item</strong> when a fan opens a game, with its ticket types and prices.</li>
+          <li><strong>begin_checkout</strong> when a fan heads to payment for tickets, a season ticket or a membership.</li>
+          <li><strong>purchase</strong> when payment is confirmed, with the order number, total, booking fee and items. These are standard GA4 e-commerce events, so Monetization reports work.</li>
+        </ul>
+        <p className="font-bold text-ink">Good to know</p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>Payment happens on Stripe's own page, so Bandwagon reports the purchase when the fan comes back to your confirmation page. A fan who closes the tab right after paying may not be counted.</li>
+          <li>In GA4, add <strong>checkout.stripe.com</strong> under Admin, Data streams, Configure tag settings, List unwanted referrals. Otherwise purchases may show as coming from Stripe.</li>
+          <li>Renewals, refunds and door sales happen away from the website, so they are not reported.</li>
+          <li>Events appear within a few minutes in Reports, Realtime. Use DebugView to check them.</li>
+          <li>Depending on where your fans are, you may need to mention analytics in your own privacy notice.</li>
+        </ul>
+      </div>
+    </div>
+  )
+}
 
 function SocialTab() {
   const { clubId, data, loading, reload } = useClubRows()
