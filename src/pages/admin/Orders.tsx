@@ -85,9 +85,9 @@ export function OrdersList() {
 
   return (
     <div className="page space-y-4">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="h1">Orders</h1>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 [&>*]:whitespace-nowrap">
           <button className="btn-outline" onClick={exportCsv} disabled={exporting}>{exporting ? 'Exporting…' : 'Export CSV'}</button>
           <Link to="/admin/orders/new?type=comp" className="btn-outline">Comp tickets</Link>
           <Link to="/admin/orders/new" className="btn-primary">New order</Link>
