@@ -148,7 +148,7 @@ export default function ClubPage() {
                 aria-selected={tab === k}
                 replace
                 to={{ hash: `#${TAB_ANCHORS[k]}` }}
-                className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-t-xl px-3 text-sm font-bold sm:px-4 ${tab === k ? 'bg-slate-50 text-ink' : 'hover:bg-white/10'}`}
+                className={`flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-t-xl px-3 text-sm font-bold sm:px-4 ${tab === k ? 'bg-slate-50 text-ink' : 'hover:bg-white/10'}`}
               >
                 {label}
               </Link>
