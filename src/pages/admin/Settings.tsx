@@ -107,10 +107,12 @@ function Details() {
   const { clubId, data, loading, error: loadError } = useClubRows()
   const { refresh } = useAuth()
   const [f, setF] = useState<any>(null)
+  const [pub, setPub] = useState(true)
   const [msg, setMsg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    if (data) setPub(data.club.is_public !== false)
     if (data) setF({ name: data.club.name, sport: data.club.sport ?? '', ...Object.fromEntries(['timezone', 'description', 'contact_email', 'contact_phone', 'address', 'website_url', 'refund_policy'].map((k) => [k, data.settings?.[k] ?? (k === 'timezone' ? DEFAULT_TZ : '')])) })
   }, [data])
 
@@ -139,8 +141,29 @@ function Details() {
     setTimeout(() => setMsg(null), 2500)
   }
 
+  async function togglePublic(v: boolean) {
+    setError(null)
+    const { error } = await supabase.from('clubs').update({ is_public: v }).eq('id', clubId)
+    if (error) return setError(error.message)
+    setPub(v)
+    setMsg(v ? 'Your club is public.' : 'Your club is hidden from the public.')
+    setTimeout(() => setMsg(null), 3500)
+  }
+
   const zones = TIME_ZONES.includes(f.timezone) ? TIME_ZONES : [f.timezone, ...TIME_ZONES]
   return (
+    <>
+    <div className="card space-y-2">
+      <div className="flex items-center justify-between gap-3">
+        <p className="font-bold">Visible to the public</p>
+        <Toggle label="Club visible to the public" checked={pub} onChange={togglePublic} />
+      </div>
+      <p className="text-sm text-slate-500">
+        {pub
+          ? 'Fans can find your club in Browse and open your page and buy tickets.'
+          : 'Hidden. Your club is left out of Browse, and the club page and online sales are closed to everyone except your team. Existing tickets and memberships keep working.'}
+      </p>
+    </div>
     <div className="card space-y-4">
       <Field label="Club name"><input className="input" value={f.name} onChange={(e) => set('name', e.target.value)} /></Field>
       <Field label="Sport"><input className="input" value={f.sport} onChange={(e) => set('sport', e.target.value)} /></Field>
@@ -159,6 +182,7 @@ function Details() {
       {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
       <button className="btn-primary" onClick={save}>Save changes</button>
     </div>
+    </>
   )
 }
 

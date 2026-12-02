@@ -15,7 +15,7 @@ const TAB_ANCHORS: Record<string, string> = { tickets: 'games', season: 'season-
 
 export default function ClubPage() {
   const { slug } = useParams()
-  const { user } = useAuth()
+  const { user, memberships: staff, isPlatformAdmin } = useAuth()
   const nav = useNavigate()
   const [following, setFollowing] = useState<boolean | null>(null)
   const [params] = useSearchParams()
@@ -54,6 +54,8 @@ export default function ClubPage() {
   if (!club.data) return <div className="page"><Empty title="Club not found" /></div>
 
   const { club: c, games, passes, venues, sponsors, plans, mine } = club.data
+  const isStaff = isPlatformAdmin || staff.some((m) => m.club_id === c.id)
+  if (c.is_public === false && !isStaff) return <div className="page"><Empty title="This club isn't public right now">Check back soon.</Empty></div>
   const tz = clubTz(c)
   const settings = Array.isArray(c.club_settings) ? c.club_settings[0] : c.club_settings
   const header = publicImage(c.header_image_path)
@@ -90,6 +92,9 @@ export default function ClubPage() {
   return (
     // Every club page is branded with that club's own colours.
     <div style={brandVars(c.primary_color, c.secondary_color)}>
+      {c.is_public === false && (
+        <p className="bg-amber-100 px-4 py-2 text-center text-sm font-semibold text-amber-900">This club is hidden from the public. Only your team can see this page.</p>
+      )}
       <section className="w-full min-w-0 overflow-x-clip bg-brand text-onbrand">
         {header && (
           // Banners are designed at 1200 × 400 (3:1) and shown whole, never cropped.

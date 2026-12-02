@@ -15,6 +15,7 @@ export default function Home() {
       .from('clubs')
       .select('id, slug, name, logo_path, primary_color, sport')
       .eq('status', 'active')
+      .eq('is_public', true)
       .order('name')
     if (error) throw error
     return data ?? []
@@ -23,7 +24,8 @@ export default function Home() {
   const games = useAsync(async () => {
     const { data, error } = await supabase
       .from('games')
-      .select('id, title, opponent, opponent_logo_path, is_home, venue, starts_at, club_teams(logo_path), clubs(slug, name, logo_path, club_settings(timezone))')
+      .select('id, title, opponent, opponent_logo_path, is_home, venue, starts_at, club_teams(logo_path), clubs!inner(slug, name, logo_path, is_public, club_settings(timezone))')
+      .eq('clubs.is_public', true)
       .eq('status', 'on_sale')
       .gte('starts_at', new Date().toISOString())
       .order('starts_at')

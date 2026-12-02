@@ -121,6 +121,12 @@ Deno.serve(async (req) => {
       items.push({ id: p.id, name: p.name, qty, price: unit })
     }
     }
+    // Hidden clubs only take online sales from their own team (so they can test).
+    const { data: vis } = await admin.from('clubs').select('is_public').eq('id', clubId).single()
+    if (vis && vis.is_public === false) {
+      const { data: team } = await admin.from('club_members').select('role').eq('club_id', clubId).eq('user_id', user.id).maybeSingle()
+      if (!team) throw new HttpError(400, "This club isn't taking online sales right now.")
+    }
     if (subtotal <= 0) throw new HttpError(400, 'Nothing to pay for this order.')
 
     const { data: billing } = await admin.from('club_billing').select('*').eq('club_id', clubId).single()

@@ -14,10 +14,10 @@ export default function Following() {
   const list = useAsync(async () => {
     const { data: follows, error } = await supabase
       .from('club_follows')
-      .select('club_id, clubs(id, slug, name, logo_path, sport, status)')
+      .select('club_id, clubs(id, slug, name, logo_path, sport, status, is_public)')
       .eq('user_id', user!.id)
     if (error) throw error
-    const clubs = (follows ?? []).map((f: any) => f.clubs).filter((c: any) => c && c.status === 'active')
+    const clubs = (follows ?? []).map((f: any) => f.clubs).filter((c: any) => c && c.status === 'active' && c.is_public !== false)
     clubs.sort((a: any, b: any) => a.name.localeCompare(b.name))
     if (clubs.length === 0) return { clubs: [], next: {} as Record<string, any> }
     const { data: games, error: gErr } = await supabase

@@ -9,14 +9,14 @@ import { Crest, Empty, ErrorNote, Matchup, Spinner, useAsync } from '../../compo
 
 export default function Fixture() {
   const { clubSlug, id } = useParams()
-  const { user } = useAuth()
+  const { user, memberships: staff, isPlatformAdmin } = useAuth()
   const nav = useNavigate()
   const [qty, setQty] = useState<Record<string, number>>({})
 
   const data = useAsync(async () => {
     const { data: game, error } = await supabase
       .from('games')
-      .select('*, club_teams(logo_path), clubs(id, slug, name, logo_path, primary_color, secondary_color, booking_fee_bps, club_settings(timezone, refund_policy))')
+      .select('*, club_teams(logo_path), clubs(id, slug, name, logo_path, is_public, primary_color, secondary_color, booking_fee_bps, club_settings(timezone, refund_policy))')
       .eq('id', id)
       .maybeSingle()
     if (error) throw error
@@ -37,6 +37,7 @@ export default function Fixture() {
 
   const { game, products } = data.data
   const club = game.clubs
+  if (club?.is_public === false && !isPlatformAdmin && !staff.some((m) => m.club_id === club.id)) return <div className="page"><Empty title="This club isn't public right now">Check back soon.</Empty></div>
   const tz = clubTz(club)
   const now = Date.now()
   const onSale = game.status === 'on_sale'
