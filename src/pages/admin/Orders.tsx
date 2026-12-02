@@ -5,6 +5,7 @@ import { useAuth } from '../../lib/auth'
 import { centsToDollars, dollarsToCents, fmtDate, fmtTime, formatMoney, DEFAULT_TZ } from '../../lib/format'
 import { Empty, ErrorNote, Field, Modal, Spinner, Stat, useAsync } from '../../components/ui'
 import { QR } from '../fan/Wallet'
+import { csvMoney, csvStamp, downloadCsv } from '../../lib/csv'
 
 const TYPE_LABEL: Record<string, string> = { online: 'Online', box_office: 'Box office', comp: 'Complimentary' }
 const COMP_REASONS = ['Away', 'Competition', 'Director', 'League', 'Media', 'Player', 'Scout', 'Sponsor', 'Staff', 'Other']
@@ -14,6 +15,8 @@ export function OrdersList() {
   const clubId = activeClub!.club_id
   const [q, setQ] = useState('')
   const [type, setType] = useState('all')
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState<string | null>(null)
 
   const d = useAsync(async () => {
     const [orders, settings] = await Promise.all([
@@ -38,12 +41,58 @@ export function OrdersList() {
     .filter((o: any) => type === 'all' || o.order_type === type)
     .filter((o: any) => !q || String(o.order_number) === q.replace('#', '') || (o.buyer_email ?? '').toLowerCase().includes(q.toLowerCase()))
 
+  async function exportCsv() {
+    setExporting(true)
+    setExportError(null)
+    try {
+      // Every order, not just the 500 shown on this page.
+      const all: any[] = []
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await supabase
+          .from('orders')
+          .select('order_number, created_at, status, order_type, buyer_email, currency, subtotal_cents, booking_fee_cents, platform_fee_cents, total_cents, refunded_cents, comp_reason, payment_note, games(title), order_items(item_type, description, quantity, unit_price_cents)')
+          .eq('club_id', clubId)
+          .order('created_at', { ascending: false })
+          .range(from, from + 999)
+        if (error) throw error
+        all.push(...(data ?? []))
+        if ((data ?? []).length < 1000) break
+      }
+      const header = ['Order number', 'Date', 'Type', 'Status', 'Email', 'Game', 'Items', 'Currency', 'Subtotal', 'Booking fee', 'Platform fee', 'Total', 'Refunded', 'Comp reason', 'Note']
+      const rows = all.map((o) => [
+        o.order_number,
+        csvStamp(o.created_at, tz),
+        TYPE_LABEL[o.order_type] ?? o.order_type,
+        o.status,
+        o.buyer_email,
+        o.games?.title ?? '',
+        (o.order_items ?? []).map((i: any) => `${i.quantity} x ${i.description ?? i.item_type}`).join('; '),
+        String(o.currency ?? '').toUpperCase(),
+        csvMoney(o.subtotal_cents),
+        csvMoney(o.booking_fee_cents),
+        csvMoney(o.platform_fee_cents),
+        csvMoney(o.total_cents),
+        csvMoney(o.refunded_cents),
+        o.comp_reason,
+        o.payment_note,
+      ])
+      downloadCsv(`orders-${new Date().toISOString().slice(0, 10)}.csv`, [header, ...rows])
+    } catch (e: any) {
+      setExportError(e.message ?? 'Could not export orders.')
+    }
+    setExporting(false)
+  }
+
   return (
     <div className="page space-y-4">
       <div className="flex items-center justify-between gap-3">
         <h1 className="h1">Orders</h1>
-        <Link to="/admin/orders/new" className="btn-primary">New order</Link>
+        <div className="flex items-center gap-2">
+          <button className="btn-outline" onClick={exportCsv} disabled={exporting}>{exporting ? 'Exporting…' : 'Export CSV'}</button>
+          <Link to="/admin/orders/new" className="btn-primary">New order</Link>
+        </div>
       </div>
+      <ErrorNote error={exportError} />
       <div className="grid grid-cols-2 gap-3">
         <Stat label="Revenue" value={formatMoney(revenue)} sub="after refunds" />
         <Stat label="Orders" value={live.length} />

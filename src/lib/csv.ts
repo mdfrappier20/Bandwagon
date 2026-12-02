@@ -77,3 +77,36 @@ export function parseTimeOnly(s: string): string | null {
   if (!ap && !m[2]) return null // a bare number is not a time
   return `${pad(h)}:${pad(mi)}`
 }
+
+type Cell = string | number | boolean | null | undefined
+
+/** Builds CSV text. Cells that a spreadsheet could read as a formula get a leading apostrophe. */
+export function toCsv(rows: Cell[][]): string {
+  const cell = (v: Cell) => {
+    let s = v == null ? '' : String(v)
+    if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  }
+  return rows.map((r) => r.map(cell).join(',')).join('\r\n')
+}
+
+/** Downloads rows as a CSV file. The byte order mark makes Excel read accents correctly. */
+export function downloadCsv(filename: string, rows: Cell[][]) {
+  const blob = new Blob(['﻿', toCsv(rows)], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+/** 2026-12-02 11:50 in the given time zone, which spreadsheets sort and filter correctly. */
+export function csvStamp(iso: string | null | undefined, tz: string): string {
+  if (!iso) return ''
+  return new Date(iso).toLocaleString('sv-SE', { timeZone: tz, hour12: false }).slice(0, 16)
+}
+
+export const csvMoney = (cents: number | null | undefined) => ((cents ?? 0) / 100).toFixed(2)

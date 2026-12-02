@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
 import { fmtDate, DEFAULT_TZ } from '../../lib/format'
+import { csvStamp, downloadCsv } from '../../lib/csv'
 import { Empty, ErrorNote, Spinner, Stat, useAsync } from '../../components/ui'
 
 const STATUS: Record<string, { label: string; cls: string }> = {
@@ -35,7 +36,22 @@ export default function Members() {
 
   return (
     <div className="page space-y-4">
-      <h1 className="text-2xl font-extrabold">Members</h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-extrabold">Members</h1>
+        {members.length > 0 && (
+          <button
+            className="btn-outline"
+            onClick={() =>
+              downloadCsv(`members-${new Date().toISOString().slice(0, 10)}.csv`, [
+                ['Name', 'Email', 'Plan', 'Status', 'Joined', 'Renews or ends', 'Set to stop renewing'],
+                ...members.map((m) => [m.full_name, m.email, m.plan_name, m.status, csvStamp(m.started_at, tz), csvStamp(m.ends_at, tz), m.cancel_at_period_end ? 'Yes' : 'No']),
+              ])
+            }
+          >
+            Export CSV
+          </button>
+        )}
+      </div>
       <div className="grid grid-cols-3 gap-3">
         <Stat label="Active" value={String(active)} />
         <Stat label="Not renewing" value={String(stopping)} />
