@@ -14,29 +14,76 @@ const TABS: [Tab, string][] = [['details', 'Club details'], ['branding', 'Brandi
 
 export default function Settings() {
   const [params, setParams] = useSearchParams()
+  const [menu, setMenu] = useState(false)
   const raw = params.get('tab')
   const tab = ((raw === 'team' ? 'admin' : raw) as Tab) || 'details'
+  const current = TABS.find(([k]) => k === tab)?.[1] ?? 'Settings'
+  const go = (k: Tab) => {
+    setParams({ tab: k })
+    setMenu(false)
+  }
+  const item = (k: Tab, label: string) => (
+    <button
+      key={k}
+      role="tab"
+      aria-selected={tab === k}
+      onClick={() => go(k)}
+      className={`flex min-h-[44px] w-full items-center rounded-xl px-3 text-left text-sm font-semibold ${tab === k ? 'bg-ink text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+    >
+      {label}
+    </button>
+  )
   return (
-    <div className="page max-w-2xl space-y-4">
-      <h1 className="h1">Settings</h1>
-      <div className="flex gap-1 overflow-x-auto" role="tablist">
-        {TABS.map(([k, label]) => (
-          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setParams({ tab: k })} className={`${tab === k ? 'btn-primary' : 'btn-outline'} whitespace-nowrap`}>
-            {label}
+    <div className="page max-w-5xl">
+      <div className="mb-4 flex items-center justify-between gap-3 lg:mb-6">
+        <div className="min-w-0">
+          <h1 className="h1">Settings</h1>
+          <p className="truncate text-sm font-semibold text-slate-500 lg:hidden">{current}</p>
+        </div>
+        <div className="relative lg:hidden">
+          <button
+            className="btn-outline min-h-[44px] min-w-[44px] px-3"
+            aria-label="Jump to a settings section"
+            aria-expanded={menu}
+            onClick={() => setMenu((v) => !v)}
+          >
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M8 6h13M8 12h13M8 18h13" />
+              <circle cx="3.5" cy="6" r="1" fill="currentColor" />
+              <circle cx="3.5" cy="12" r="1" fill="currentColor" />
+              <circle cx="3.5" cy="18" r="1" fill="currentColor" />
+            </svg>
           </button>
-        ))}
+          {menu && (
+            <>
+              <div className="fixed inset-0 z-30" onClick={() => setMenu(false)} aria-hidden="true" />
+              <div className="absolute right-0 z-40 mt-2 w-60 rounded-2xl border border-slate-200 bg-white p-2 shadow-lg" role="tablist">
+                {TABS.map(([k, label]) => item(k, label))}
+              </div>
+            </>
+          )}
+        </div>
       </div>
-      {tab === 'details' && <Details />}
-      {tab === 'branding' && <Branding />}
-      {tab === 'teams' && <Teams />}
-      {tab === 'tickets' && <TicketTypes />}
-      {tab === 'season' && <SeasonTickets />}
-      {tab === 'memberships' && <Memberships />}
-      {tab === 'venues' && <Venues />}
-      {tab === 'sponsors' && <Sponsors />}
-      {tab === 'social' && <SocialTab />}
-      {tab === 'payments' && <Payments />}
-      {tab === 'admin' && <AdminTab />}
+      <div className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8">
+        <nav className="hidden lg:block" aria-label="Settings sections">
+          <div className="sticky top-4 space-y-1" role="tablist">
+            {TABS.map(([k, label]) => item(k, label))}
+          </div>
+        </nav>
+        <div className="max-w-2xl space-y-4">
+          {tab === 'details' && <Details />}
+          {tab === 'branding' && <Branding />}
+          {tab === 'teams' && <Teams />}
+          {tab === 'tickets' && <TicketTypes />}
+          {tab === 'season' && <SeasonTickets />}
+          {tab === 'memberships' && <Memberships />}
+          {tab === 'venues' && <Venues />}
+          {tab === 'sponsors' && <Sponsors />}
+          {tab === 'social' && <SocialTab />}
+          {tab === 'payments' && <Payments />}
+          {tab === 'admin' && <AdminTab />}
+        </div>
+      </div>
     </div>
   )
 }
