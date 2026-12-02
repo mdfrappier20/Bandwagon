@@ -79,9 +79,9 @@ export function GamesList() {
 
   return (
     <div className="page space-y-4">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="h1">Games</h1>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2 [&>*]:whitespace-nowrap">
           <button className="btn-outline" onClick={() => setImporting(true)}>Import CSV</button>
           <Link to="/admin/games/new" className="btn-primary">New game</Link>
         </div>
