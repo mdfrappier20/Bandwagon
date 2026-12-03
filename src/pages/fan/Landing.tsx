@@ -146,37 +146,48 @@ function SportIcon({ sport }: { sport: string }) {
   )
 }
 
-/** A 13x13 code: three fixed corner markers, data squares that ripple in and out in a diagonal wave. */
-const QR_N = 13
-const QR_DATA = (() => {
-  let seed = 7
-  return Array.from({ length: QR_N * QR_N }, () => {
-    seed = (seed * 9301 + 49297) % 233280
-    return seed / 233280 > 0.5
-  })
-})()
-function finder(r: number, c: number): boolean | null {
-  for (const [r0, c0] of [[0, 0], [0, QR_N - 5], [QR_N - 5, 0]]) {
-    const y = r - r0
-    const x = c - c0
-    if (y >= -1 && y <= 5 && x >= -1 && x <= 5) {
-      if (y < 0 || y > 4 || x < 0 || x > 4) return false // quiet edge around the marker
-      return Math.max(Math.abs(y - 2), Math.abs(x - 2)) !== 1
+/**
+ * Laid out like a real version-1 QR code (21x21): three 7x7 finder markers with separators,
+ * timing lines, format strips and the dark module stay fixed; the data squares ripple in and out.
+ */
+const QR_N = 21
+type QrCell = { on: boolean; fixed: boolean }
+const QR_CELLS: QrCell[] = (() => {
+  let seed = 11
+  const rand = () => ((seed = (seed * 9301 + 49297) % 233280), seed / 233280)
+  const cells: QrCell[] = []
+  for (let r = 0; r < QR_N; r++) {
+    for (let c = 0; c < QR_N; c++) {
+      let cell: QrCell | null = null
+      for (const [r0, c0] of [[0, 0], [0, QR_N - 7], [QR_N - 7, 0]]) {
+        const y = r - r0
+        const x = c - c0
+        if (y >= -1 && y <= 7 && x >= -1 && x <= 7) {
+          const inside = y >= 0 && y <= 6 && x >= 0 && x <= 6
+          const ring = Math.max(Math.abs(y - 3), Math.abs(x - 3))
+          cell = { on: inside && ring !== 2, fixed: true }
+        }
+      }
+      if (!cell && (r === 6 || c === 6)) cell = { on: (r + c) % 2 === 0, fixed: true } // timing lines
+      if (!cell && r === QR_N - 8 && c === 8) cell = { on: true, fixed: true } // dark module
+      if (!cell && ((r === 8 && (c <= 8 || c >= QR_N - 8)) || (c === 8 && (r <= 8 || r >= QR_N - 8)))) cell = { on: rand() > 0.45, fixed: true } // format info
+      cells.push(cell ?? { on: rand() > 0.5, fixed: false })
     }
   }
-  return null
-}
+  return cells
+})()
 
 function AnimatedQR() {
   return (
-    <div className="qr mx-auto mt-4 grid aspect-square w-40 gap-[2px] rounded-xl border-4 border-brand p-2" style={{ gridTemplateColumns: `repeat(${QR_N}, minmax(0, 1fr))` }} aria-hidden>
-      {QR_DATA.map((on, i) => {
-        const r = Math.floor(i / QR_N)
-        const c = i % QR_N
-        const f = finder(r, c)
-        if (f !== null) return <span key={i} className={f ? 'rounded-[1px] bg-brand' : ''} />
-        return <span key={i} className={`rounded-[1px] bg-brand ${on ? 'qr-on' : 'qr-off'}`} style={{ animationDelay: `${(r + c) * 90 + (i % 3) * 140}ms` }} />
-      })}
+    <div className="qr mx-auto mt-4 w-44 rounded-lg bg-white p-2.5 ring-1 ring-slate-200" aria-hidden>
+      <div className="grid aspect-square" style={{ gridTemplateColumns: `repeat(${QR_N}, minmax(0, 1fr))` }}>
+        {QR_CELLS.map((cell, i) => {
+          if (cell.fixed) return <span key={i} className={cell.on ? 'bg-ink' : ''} />
+          const r = Math.floor(i / QR_N)
+          const c = i % QR_N
+          return <span key={i} className={`bg-ink ${cell.on ? 'qr-on' : 'qr-off'}`} style={{ animationDelay: `${(r + c) * 55 + (i % 4) * 90}ms` }} />
+        })}
+      </div>
     </div>
   )
 }
