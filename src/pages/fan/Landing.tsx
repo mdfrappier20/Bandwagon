@@ -146,9 +146,43 @@ function SportIcon({ sport }: { sport: string }) {
   )
 }
 
+/** A 13x13 code: three fixed corner markers, data squares that ripple in and out in a diagonal wave. */
+const QR_N = 13
+const QR_DATA = (() => {
+  let seed = 7
+  return Array.from({ length: QR_N * QR_N }, () => {
+    seed = (seed * 9301 + 49297) % 233280
+    return seed / 233280 > 0.5
+  })
+})()
+function finder(r: number, c: number): boolean | null {
+  for (const [r0, c0] of [[0, 0], [0, QR_N - 5], [QR_N - 5, 0]]) {
+    const y = r - r0
+    const x = c - c0
+    if (y >= -1 && y <= 5 && x >= -1 && x <= 5) {
+      if (y < 0 || y > 4 || x < 0 || x > 4) return false // quiet edge around the marker
+      return Math.max(Math.abs(y - 2), Math.abs(x - 2)) !== 1
+    }
+  }
+  return null
+}
+
+function AnimatedQR() {
+  return (
+    <div className="qr mx-auto mt-4 grid aspect-square w-40 gap-[2px] rounded-xl border-4 border-brand p-2" style={{ gridTemplateColumns: `repeat(${QR_N}, minmax(0, 1fr))` }} aria-hidden>
+      {QR_DATA.map((on, i) => {
+        const r = Math.floor(i / QR_N)
+        const c = i % QR_N
+        const f = finder(r, c)
+        if (f !== null) return <span key={i} className={f ? 'rounded-[1px] bg-brand' : ''} />
+        return <span key={i} className={`rounded-[1px] bg-brand ${on ? 'qr-on' : 'qr-off'}`} style={{ animationDelay: `${(r + c) * 90 + (i % 3) * 140}ms` }} />
+      })}
+    </div>
+  )
+}
+
 /** A made-up ticket for the hero, clearly an example. */
 function TicketMock() {
-  const cells = '1110111011100010101101001110110101010011011101011010110010101011101110100101011'.split('')
   return (
     <div className="relative mx-auto w-full max-w-[19rem]">
       <div aria-hidden className="absolute inset-0 -rotate-3 translate-x-3 translate-y-3 rounded-3xl bg-accent/90" />
@@ -156,11 +190,7 @@ function TicketMock() {
         <p className="text-xs font-bold uppercase tracking-wide text-brand">Example ticket</p>
         <p className="mt-1 text-xl font-extrabold leading-tight">Riverside FC vs Hillcrest United</p>
         <p className="mt-1 text-sm text-slate-500">Saturday · 7:00 PM · Main Stadium</p>
-        <div className="mx-auto mt-4 grid aspect-square w-40 grid-cols-9 gap-[2px] rounded-xl border-4 border-brand p-2" aria-hidden>
-          {cells.map((c, i) => (
-            <span key={i} className={c === '1' ? 'bg-brand' : 'bg-transparent'} />
-          ))}
-        </div>
+        <AnimatedQR />
         <div className="mt-4 border-t border-dashed border-slate-300 pt-3 text-center text-xs text-slate-500">Scan at the gate. Each code works once.</div>
       </div>
     </div>

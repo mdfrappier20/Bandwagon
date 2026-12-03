@@ -98,3 +98,21 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .marquee-track { animation: none; }
 }
+
+/* Landing page example ticket: QR squares ripple in and out in a diagonal wave. */
+.qr span { transform-origin: center; }
+.qr .qr-on { animation: qr-on 3.2s ease-in-out infinite both; }
+.qr .qr-off { opacity: 0; animation: qr-off 3.2s ease-in-out infinite both; }
+@keyframes qr-on {
+  0%, 45%, 100% { opacity: 1; transform: scale(1); }
+  60% { opacity: 0; transform: scale(0.2) rotate(45deg); }
+  75% { opacity: 1; transform: scale(1.15); }
+}
+@keyframes qr-off {
+  0%, 45%, 100% { opacity: 0; transform: scale(0.2); }
+  60% { opacity: 1; transform: scale(1.1); }
+  72% { opacity: 0; transform: scale(0.2); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .qr .qr-on, .qr .qr-off { animation: none; }
+}
