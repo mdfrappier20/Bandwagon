@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { MODE_HOME, MODE_LABEL, useAuth, type Mode } from '../lib/auth'
 import { brandVars } from '../lib/brand'
+import { openCookieSettings } from '../lib/consent'
 import { Crest, Spinner } from './ui'
 
 /* ---------- Route guards ---------- */
@@ -149,6 +150,7 @@ export function FanLayout() {
             <Link to="/terms" className="underline">Terms</Link>
             <Link to="/privacy" className="underline">Privacy</Link>
             <Link to="/refunds" className="underline">Refunds</Link>
+            <button type="button" className="underline" onClick={openCookieSettings}>Cookie settings</button>
           </div>
         </div>
       </footer>

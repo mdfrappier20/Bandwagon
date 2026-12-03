@@ -8,6 +8,7 @@ import Home from './pages/fan/Home'
 import Landing from './pages/fan/Landing'
 import { Privacy, Refunds, Terms } from './pages/legal/Legal'
 import ModePicker from './components/ModePicker'
+import CookieConsent from './components/CookieConsent'
 import ClubPage from './pages/fan/ClubPage'
 import Fixture from './pages/fan/Fixture'
 import { Checkout, CheckoutSuccess } from './pages/fan/Checkout'
@@ -39,6 +40,7 @@ export default function App() {
   return (
     <Suspense fallback={<Spinner />}>
       <ModePicker />
+      <CookieConsent />
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />

@@ -5,7 +5,7 @@ const COMPANY = 'Matthew D Frappier LLC'
 const BRAND = 'Bandwagon Tickets'
 const SITE = 'bandwagontickets.com'
 const EMAIL = 'support@bandwagontickets.com'
-const UPDATED = 'November 30, 2026'
+const UPDATED = 'December 3, 2026'
 
 function Doc({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -227,9 +227,22 @@ export function Privacy() {
       </S>
 
       <S title="Cookies and local storage">
+        <p>We use two kinds of storage on your device:</p>
+        <UL
+          items={[
+            <><strong>Strictly necessary.</strong> Your sign-in session, your basket, saved preferences such as which view you last used, and a record of your cookie choice. The service cannot work without these, so they do not need your consent.</>,
+            <><strong>Analytics (only if you accept).</strong> On a club's pages, a club may measure visits and ticket sales in its own Google Analytics account. If you accept, Google loads and may set cookies and receive your IP address and device details. If you decline, nothing from Google loads. The club, not Bandwagon, controls that Google Analytics account.</>,
+          ]}
+        />
         <p>
-          We use only what the service needs to work: a sign-in session and a few saved preferences (such as which view you last used). Stripe may
-          use its own cookies at checkout to prevent fraud. We do not use advertising or cross-site tracking cookies.
+          We do not use advertising cookies and we do not sell personal information or share it for cross-context behavioral advertising. We treat a Global
+          Privacy Control signal from your browser as a choice to decline analytics. Stripe may use its own cookies on its payment page to prevent fraud.
+        </p>
+        <p>
+          <strong>Your choice.</strong> We ask on your first visit and remember your answer for 12 months, or until you change it. If you are signed in, we link
+          your choice to your account so you are not asked again on another device. Change it any time with "Cookie settings" at the bottom of the page. To prove
+          what you chose and when, we keep a record of each choice (your answer, the date, and a random identifier, without your IP address) for as long as we
+          need it for compliance.
         </p>
       </S>
 

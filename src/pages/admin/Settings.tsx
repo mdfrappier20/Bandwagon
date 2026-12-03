@@ -679,7 +679,9 @@ function Integrations() {
           <li>Payment happens on Stripe's own page, so Bandwagon reports the purchase when the fan comes back to your confirmation page. A fan who closes the tab right after paying may not be counted.</li>
           <li>Renewals, refunds and door sales happen away from the website, so they are not reported.</li>
           <li>Events appear within a few minutes in Reports, Realtime. Use DebugView to check them.</li>
-          <li>Depending on where your fans are, you may need to mention analytics in your own privacy notice.</li>
+          <li><strong>Fans are asked first.</strong> Bandwagon shows a cookie banner and only loads Google Analytics for fans who accept. Fans who decline, and browsers sending the Global Privacy Control signal, are not measured, so your numbers will be lower than your real traffic.</li>
+          <li>Advertising features (Google signals and ad personalization) are switched off for your club pages.</li>
+          <li>You are the owner of your Google Analytics data, so mention analytics in your own privacy notice too.</li>
         </ul>
       </div>
     </div>
