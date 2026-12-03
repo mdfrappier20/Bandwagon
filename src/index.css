@@ -95,8 +95,9 @@ body {
   from { transform: translateX(0); }
   to { transform: translateX(-50%); }
 }
+/* Reduce Motion: keep the band moving, but slowly. */
 @media (prefers-reduced-motion: reduce) {
-  .marquee-track { animation: none; }
+  .marquee-track { animation-duration: 90s; }
 }
 
 /* Landing page example ticket: QR squares ripple in and out in a diagonal wave. */
@@ -113,6 +114,10 @@ body {
   60% { opacity: 1; transform: scale(1.1); }
   72% { opacity: 0; transform: scale(0.2); }
 }
+/* Reduce Motion: no scaling or spinning, just a slow fade of the data squares. */
+@keyframes qr-fade-on { 0%, 45%, 100% { opacity: 1; } 65%, 80% { opacity: 0.12; } }
+@keyframes qr-fade-off { 0%, 45%, 100% { opacity: 0; } 65%, 80% { opacity: 0.9; } }
 @media (prefers-reduced-motion: reduce) {
-  .qr .qr-on, .qr .qr-off { animation: none; }
+  .qr .qr-on { animation: qr-fade-on 6s ease-in-out infinite both; }
+  .qr .qr-off { animation: qr-fade-off 6s ease-in-out infinite both; }
 }
