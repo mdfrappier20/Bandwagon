@@ -8,7 +8,7 @@ function Frame({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex min-h-[100dvh] flex-col items-center justify-start bg-[#0C336A] px-4 pb-10 pt-8 sm:justify-center sm:py-8">
       <Link to="/" className="mb-5 flex items-center gap-3 text-white sm:mb-6">
-        <img src="/logo-mark-white.png" alt="" className="h-10 w-10 sm:h-12 sm:w-12" />
+        <img src="/logo-mark-white.png" alt="" className="-ml-1.5 h-10 w-10 sm:-ml-2 sm:h-12 sm:w-12" />
         <span className="text-xl font-extrabold tracking-tight sm:text-2xl">Bandwagon</span>
       </Link>
       <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
