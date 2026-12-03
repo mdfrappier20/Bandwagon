@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 
 const NAVY = '#0C336A'
@@ -82,6 +82,70 @@ const dotGrid: CSSProperties = {
   backgroundSize: '22px 22px',
 }
 
+/** Simple line icons for each sport, drawn to match the brand. */
+function SportIcon({ sport }: { sport: string }) {
+  const p = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
+  const shapes: Record<string, ReactNode> = {
+    Soccer: (
+      <g {...p}>
+        <circle cx="12" cy="12" r="10" />
+        <path d="M12 8l3.8 2.76-1.45 4.48h-4.7L8.2 10.76z" fill="currentColor" />
+        <path d="M12 8V2M15.8 10.76l5.7-1.86M14.35 15.24l3.55 4.86M9.65 15.24L6.1 20.1M8.2 10.76L2.5 8.9" />
+      </g>
+    ),
+    Basketball: (
+      <g {...p}>
+        <circle cx="12" cy="12" r="10" />
+        <path d="M12 2v20M2 12h20M4.9 4.9c2.8 2.8 2.8 11.4 0 14.2M19.1 4.9c-2.8 2.8-2.8 11.4 0 14.2" />
+      </g>
+    ),
+    Baseball: (
+      <g {...p}>
+        <circle cx="12" cy="12" r="10" />
+        <path d="M6.3 3.8c2.4 2.4 2.4 14 0 16.4M17.7 3.8c-2.4 2.4-2.4 14 0 16.4" />
+        <path d="M6.6 7.2l1.6-.5M7.3 10.4l1.6-.2M7.3 13.6l1.6.2M6.6 16.8l1.6.5M17.4 7.2l-1.6-.5M16.7 10.4l-1.6-.2M16.7 13.6l-1.6.2M17.4 16.8l-1.6.5" />
+      </g>
+    ),
+    Hockey: (
+      <g {...p}>
+        <ellipse cx="12" cy="9" rx="9" ry="3.5" />
+        <path d="M3 9v6c0 1.9 4 3.5 9 3.5s9-1.6 9-3.5V9" />
+      </g>
+    ),
+    Football: (
+      <g {...p}>
+        <path d="M3.6 20.4c-1.2-5.5 1-11.2 5.6-14.4 3.2-2.2 7.2-3 11.2-2.4 1.2 5.5-1 11.2-5.6 14.4-3.2 2.2-7.2 3-11.2 2.4z" />
+        <path d="M9 15l6-6M10 12.2l1.8 1.8M11.6 10.6l1.8 1.8M13.2 9l1.8 1.8" />
+      </g>
+    ),
+    Rugby: (
+      <g {...p}>
+        <ellipse cx="12" cy="12" rx="10.5" ry="6" transform="rotate(-35 12 12)" />
+        <path d="M5.5 16.5c3-1 9-5.5 13-9.5M8.6 13.2l1.4 1.4M10.6 11.6l1.4 1.4M12.6 10l1.4 1.4" />
+      </g>
+    ),
+    Volleyball: (
+      <g {...p}>
+        <circle cx="12" cy="12" r="10" />
+        <path d="M11.1 7.1a16.55 16.55 0 0 1 10.9 4M12 12a12.6 12.6 0 0 1-8.7 5M16.8 13.6a16.55 16.55 0 0 1-9 7.5M20.7 17a12.8 12.8 0 0 0-8.7-5 13.3 13.3 0 0 1 0-10M6.3 3.8a16.55 16.55 0 0 0 1.9 11.5" />
+      </g>
+    ),
+    Lacrosse: (
+      <g {...p}>
+        <path d="M3 21l9.3-9.3" />
+        <path d="M12.3 11.7C9.6 9 10.6 3.4 15.2 2.9c3.9-.4 6.3 2.7 5.4 5.8-1 3.5-5.5 5.6-8.3 3z" />
+        <path d="M13.2 6l5.6 5M15.6 3.4l4.3 4.2M12 9.2l7.4-5.4" />
+        <circle cx="5.5" cy="6.5" r="2.2" />
+      </g>
+    ),
+  }
+  return (
+    <svg viewBox="0 0 24 24" className="h-7 w-7 shrink-0" aria-hidden>
+      {shapes[sport]}
+    </svg>
+  )
+}
+
 /** A made-up ticket for the hero, clearly an example. */
 function TicketMock() {
   const cells = '1110111011100010101101001110110101010011011101011010110010101011101110100101011'.split('')
@@ -134,16 +198,21 @@ export default function Landing() {
       </section>
 
       {/* Sports band */}
-      <section aria-label="Sports we support" className="relative overflow-hidden bg-accent py-4 text-ink" style={{ backgroundImage: 'repeating-linear-gradient(-45deg, rgba(255,255,255,0.12) 0 12px, transparent 12px 24px)' }}>
-        <ul className="mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-x-6 gap-y-1 px-4 text-sm font-extrabold uppercase tracking-wider">
-          {SPORTS.map((s, i) => (
-            <li key={s} className="flex items-center gap-6">
-              {i > 0 && <span aria-hidden className="h-1 w-1 rounded-full bg-ink/50" />}
-              {s}
-            </li>
-          ))}
-          <li className="flex items-center gap-6"><span aria-hidden className="h-1 w-1 rounded-full bg-ink/50" />And more</li>
-        </ul>
+      <section aria-label="Built for soccer, basketball, baseball, hockey, football, rugby, volleyball, lacrosse and more" className="relative overflow-hidden bg-accent py-4 text-ink" style={{ backgroundImage: 'repeating-linear-gradient(-45deg, rgba(255,255,255,0.12) 0 12px, transparent 12px 24px)' }}>
+        <div aria-hidden className="marquee-mask">
+          <div className="marquee-track">
+            {[0, 1].map((copy) => (
+              <ul key={copy} className="flex shrink-0 items-center">
+                {SPORTS.map((s) => (
+                  <li key={s} className="flex items-center gap-2.5 px-6 text-sm font-extrabold uppercase tracking-wider sm:px-8">
+                    <SportIcon sport={s} />
+                    {s}
+                  </li>
+                ))}
+              </ul>
+            ))}
+          </div>
+        </div>
       </section>
 
       {/* Mission */}
