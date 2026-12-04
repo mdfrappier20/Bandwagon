@@ -26,6 +26,7 @@ import { OrdersList, OrderDetail, NewOrder } from './pages/admin/Orders'
 import Settings from './pages/admin/Settings'
 import HQClubs from './pages/hq/HQClubs'
 import HQClubDetail from './pages/hq/HQClubDetail'
+import HQSupport from './pages/hq/HQSupport'
 import { HQAdmins, HQRevenue } from './pages/hq/HQOther'
 
 // The camera scanner is only loaded for staff.
@@ -90,6 +91,7 @@ export default function App() {
           <Route path="clubs/:id" element={<HQClubDetail />} />
           <Route path="admins" element={<HQAdmins />} />
           <Route path="revenue" element={<HQRevenue />} />
+          <Route path="support" element={<HQSupport />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

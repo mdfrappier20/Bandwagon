@@ -263,6 +263,7 @@ export function HQLayout() {
           <NavLink to="/hq" end className={link}>Clubs</NavLink>
           <NavLink to="/hq/admins" className={link}>Admins</NavLink>
           <NavLink to="/hq/revenue" className={link}>Revenue</NavLink>
+          <NavLink to="/hq/support" className={link}>Support</NavLink>
         </nav>
       </header>
       <main className="mx-auto max-w-6xl">
