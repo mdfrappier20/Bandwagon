@@ -1,9 +1,9 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { SPORTS } from '../../lib/sports'
 
 const NAVY = '#0C336A'
 
-const SPORTS = ['Soccer', 'Basketball', 'Baseball', 'Hockey', 'Football', 'Rugby', 'Volleyball', 'Lacrosse']
 
 const PILLARS = [
   {

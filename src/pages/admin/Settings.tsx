@@ -7,6 +7,7 @@ import { SOCIALS, normalizeSocial, safeWebsite, type SocialKey } from '../../lib
 import { BrandPreview, ColorField, ImagePicker } from '../../components/Branding'
 import { FACILITIES } from '../../lib/venue'
 import { RichEditor } from '../../components/RichText'
+import SportSelect from '../../components/SportSelect'
 import { Crest, Empty, ErrorNote, Field, Spinner, Toggle, useAsync } from '../../components/ui'
 
 type Tab = 'details' | 'branding' | 'teams' | 'tickets' | 'season' | 'memberships' | 'venues' | 'sponsors' | 'social' | 'integrations' | 'payments' | 'admin'
@@ -167,7 +168,7 @@ function Details() {
     </div>
     <div className="card space-y-4">
       <Field label="Club name"><input className="input" value={f.name} onChange={(e) => set('name', e.target.value)} /></Field>
-      <Field label="Sport"><input className="input" value={f.sport} onChange={(e) => set('sport', e.target.value)} /></Field>
+      <Field label="Sport"><SportSelect value={f.sport} onChange={(v) => set('sport', v)} optional /></Field>
       <Field label="About"><textarea className="input min-h-[96px] py-2" value={f.description} onChange={(e) => set('description', e.target.value)} /></Field>
       <Field label="Address"><input className="input" value={f.address} onChange={(e) => set('address', e.target.value)} /></Field>
       <Field label="Time zone">
@@ -483,7 +484,7 @@ function Teams() {
         <div className="card space-y-3">
           <h2 className="h2">{editing === 'new' ? 'New team' : 'Edit team'}</h2>
           <Field label="Team name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. First Team, U18s, Women's" /></Field>
-          <Field label="Sport (optional)"><input className="input" value={sport} onChange={(e) => setSport(e.target.value)} placeholder="e.g. Soccer" /></Field>
+          <Field label="Sport (optional)"><SportSelect key={String(editing)} value={sport} onChange={setSport} optional /></Field>
           <ImagePicker label="Team logo (optional)" hint="PNG with a transparent background works best. Max 2 MB." currentPath={currentLogo} file={logo} onFile={setLogo} />
           <ErrorNote error={error} />
           <div className="flex gap-2">

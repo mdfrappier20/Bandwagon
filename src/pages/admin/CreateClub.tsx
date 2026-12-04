@@ -4,6 +4,7 @@ import { supabase, uploadClubImage } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
 import { DEFAULT_TZ, TIME_ZONES, slugify } from '../../lib/format'
 import { BrandPreview, ColorField, ImagePicker } from '../../components/Branding'
+import SportSelect from '../../components/SportSelect'
 import { ErrorNote, Field } from '../../components/ui'
 
 export default function CreateClub() {
@@ -96,7 +97,7 @@ export default function CreateClub() {
           />
         </Field>
         <Field label="Sport">
-          <input className="input" placeholder="Soccer, volleyball, basketball…" value={f.sport} onChange={(e) => set('sport', e.target.value)} />
+          <SportSelect value={f.sport} onChange={(v) => set('sport', v)} optional />
         </Field>
         <Field label="Address">
           <input className="input" autoComplete="street-address" value={f.address} onChange={(e) => set('address', e.target.value)} />
