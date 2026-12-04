@@ -16,23 +16,26 @@ export default function Fixture() {
   const nav = useNavigate()
   const [qty, setQty] = useState<Record<string, number>>({})
 
+  // The address holds a readable name (afc-columbia-vs-union-kc-dec-16-2026). Older links with the long id still work.
+  const isId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id ?? '')
   const data = useAsync(async () => {
     const { data: game, error } = await supabase
       .from('games')
-      .select('*, club_teams(logo_path), clubs(id, slug, name, logo_path, is_public, primary_color, secondary_color, booking_fee_bps, club_settings(timezone, refund_policy, ga4_measurement_id))')
-      .eq('id', id)
+      .select('*, club_teams(logo_path), clubs!inner(id, slug, name, logo_path, is_public, primary_color, secondary_color, booking_fee_bps, club_settings(timezone, refund_policy, ga4_measurement_id))')
+      .eq(isId ? 'id' : 'slug', id)
+      .eq('clubs.slug', clubSlug)
       .maybeSingle()
     if (error) throw error
     if (!game || game.clubs?.slug !== clubSlug) return null
     const { data: products } = await supabase
       .from('ticket_products')
       .select('id, name, description, price_cents, quantity, sold_count, max_per_order, sale_starts_at, sale_ends_at, kind')
-      .eq('game_id', id)
+      .eq('game_id', game.id)
       .eq('active', true)
       .order('sort_order')
       .order('price_cents', { ascending: false })
     return { game, products: products ?? [] }
-  }, [id])
+  }, [id, clubSlug])
 
   const gaSettings = data.data?.game?.clubs?.club_settings
   const gaId = (Array.isArray(gaSettings) ? gaSettings[0] : gaSettings)?.ga4_measurement_id
@@ -42,6 +45,7 @@ export default function Fixture() {
     seoGame
       ? gameMeta({
           id: seoGame.id,
+          slug: seoGame.slug,
           title: seoGame.title,
           opponent: seoGame.opponent,
           venue: seoGame.venue,
@@ -55,6 +59,11 @@ export default function Fixture() {
         })
       : null,
   )
+  // An old link with the long id moves to the readable address.
+  const gameSlug = data.data?.game?.slug
+  useEffect(() => {
+    if (isId && gameSlug) nav(`/fixture/${clubSlug}/${gameSlug}${window.location.search}`, { replace: true })
+  }, [isId, gameSlug, clubSlug])
   const viewedGame = data.data?.game?.id
   useEffect(() => {
     if (!data.data || !gaId) return

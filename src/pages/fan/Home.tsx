@@ -34,7 +34,7 @@ export default function Home() {
   const games = useAsync(async () => {
     const { data, error } = await supabase
       .from('games')
-      .select('id, title, opponent, opponent_logo_path, is_home, venue, starts_at, club_teams(logo_path), clubs!inner(slug, name, logo_path, sport, is_public, club_settings(timezone))')
+      .select('id, slug, title, opponent, opponent_logo_path, is_home, venue, starts_at, club_teams(logo_path), clubs!inner(slug, name, logo_path, sport, is_public, club_settings(timezone))')
       .eq('clubs.is_public', true)
       .eq('status', 'on_sale')
       .gte('starts_at', new Date().toISOString())
@@ -106,7 +106,7 @@ export default function Home() {
               {visibleGames.map((g: any) => {
                 const tz = clubTz(g.clubs)
                 return (
-                  <Link key={g.id} to={`/fixture/${g.clubs.slug}/${g.id}`} className="card flex min-w-0 items-center gap-3 hover:border-brand">
+                  <Link key={g.id} to={`/fixture/${g.clubs.slug}/${g.slug ?? g.id}`} className="card flex min-w-0 items-center gap-3 hover:border-brand">
                     {g.opponent ? (
                       <Matchup stack teamPath={g.club_teams?.logo_path ?? g.clubs.logo_path} teamName={g.clubs.name} oppPath={g.opponent_logo_path} oppName={g.opponent} isHome={g.is_home} size={44} />
                     ) : (

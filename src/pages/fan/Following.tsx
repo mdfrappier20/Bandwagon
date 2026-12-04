@@ -22,7 +22,7 @@ export default function Following() {
     if (clubs.length === 0) return { clubs: [], next: {} as Record<string, any> }
     const { data: games, error: gErr } = await supabase
       .from('games')
-      .select('id, club_id, title, starts_at, clubs(slug, club_settings(timezone))')
+      .select('id, slug, club_id, title, starts_at, clubs(slug, club_settings(timezone))')
       .in('club_id', clubs.map((c: any) => c.id))
       .eq('status', 'on_sale')
       .gte('starts_at', new Date().toISOString())
@@ -66,7 +66,7 @@ export default function Following() {
                   </div>
                 </Link>
                 {g ? (
-                  <Link to={`/fixture/${c.slug}/${g.id}`} className="rounded-xl bg-slate-50 p-3 text-sm hover:bg-slate-100">
+                  <Link to={`/fixture/${c.slug}/${g.slug ?? g.id}`} className="rounded-xl bg-slate-50 p-3 text-sm hover:bg-slate-100">
                     <span className="block text-xs font-semibold uppercase tracking-wide text-slate-500">Next game</span>
                     <span className="block truncate font-bold">{g.title}</span>
                     <span className="font-semibold text-brand">{fmtDate(g.starts_at, tz)} · {fmtTime(g.starts_at, tz)}</span>

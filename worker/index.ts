@@ -52,6 +52,8 @@ async function handle(req: Request, env: Env): Promise<Response> {
     }
   } else if (game) {
     const g = await getGame(env, decodeURIComponent(game[1]), decodeURIComponent(game[2]))
+    // An old link with the long id moves to the readable address.
+    if (g && g.seo.slug && game[2] !== g.seo.slug) return Response.redirect(SITE_URL + `/fixture/${g.seo.clubSlug}/${g.seo.slug}` + url.search, 301)
     if (g) {
       meta = gameMeta(g.seo)
       ld = g.ld
@@ -110,27 +112,28 @@ async function getClub(env: Env, slug: string) {
 }
 
 async function getGame(env: Env, clubSlug: string, id: string) {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return null
+  const isId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+  if (!isId && !/^[a-z0-9-]{1,100}$/.test(id)) return null
   const rows = await rest(
     env,
-    `games?select=id,title,opponent,venue,starts_at,status,is_home,clubs!inner(name,slug,sport,logo_path,is_public,club_settings(timezone))&id=eq.${id}&limit=1`,
+    `games?select=id,slug,title,opponent,venue,starts_at,status,is_home,clubs!inner(name,slug,sport,logo_path,is_public,club_settings(timezone))&${isId ? 'id' : 'slug'}=eq.${encodeURIComponent(id)}&clubs.slug=eq.${encodeURIComponent(clubSlug)}&limit=1`,
   )
   const g = rows[0]
   if (!g || g.clubs?.slug !== clubSlug) return null
   const cs = one<any>(g.clubs.club_settings)
   const seo = {
-    id: g.id, title: g.title, opponent: g.opponent, venue: g.venue, startsAt: g.starts_at, status: g.status,
+    id: g.id, slug: g.slug, title: g.title, opponent: g.opponent, venue: g.venue, startsAt: g.starts_at, status: g.status,
     clubName: g.clubs.name, clubSlug: g.clubs.slug, sport: g.clubs.sport, logoUrl: logoUrl(env, g.clubs.logo_path),
     timezone: cs?.timezone, isPublic: g.clubs.is_public,
   }
   let prices: number[] = []
   try {
-    const products = await rest(env, `ticket_products?select=price_cents&game_id=eq.${id}&active=eq.true`)
+    const products = await rest(env, `ticket_products?select=price_cents&game_id=eq.${g.id}&active=eq.true`)
     prices = products.map((p) => p.price_cents as number)
   } catch {
     /* the page still gets its tags, just without a price in the structured data */
   }
-  const url = canonicalUrl(`/fixture/${g.clubs.slug}/${g.id}`)
+  const url = canonicalUrl(`/fixture/${g.clubs.slug}/${g.slug}`)
   const ld = {
     '@context': 'https://schema.org',
     '@type': 'SportsEvent',
@@ -157,9 +160,9 @@ async function sitemap(env: Env): Promise<string> {
     for (const c of clubs) urls.push({ loc: canonicalUrl(`/club/${c.slug}`) })
     const games = await rest(
       env,
-      `games?select=id,starts_at,clubs!inner(slug)&status=eq.on_sale&starts_at=gte.${new Date().toISOString()}&clubs.is_public=eq.true&clubs.status=eq.active&order=starts_at&limit=5000`,
+      `games?select=id,slug,starts_at,clubs!inner(slug)&status=eq.on_sale&starts_at=gte.${new Date().toISOString()}&clubs.is_public=eq.true&clubs.status=eq.active&order=starts_at&limit=5000`,
     )
-    for (const g of games) urls.push({ loc: canonicalUrl(`/fixture/${g.clubs.slug}/${g.id}`) })
+    for (const g of games) urls.push({ loc: canonicalUrl(`/fixture/${g.clubs.slug}/${g.slug}`) })
   } catch (e) {
     console.error('sitemap data failed', e) // the fixed pages still go out
   }

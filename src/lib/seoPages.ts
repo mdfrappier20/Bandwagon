@@ -95,6 +95,7 @@ export function clubMeta(c: ClubSeo): Meta {
 
 export interface GameSeo {
   id: string
+  slug?: string | null
   title: string
   opponent?: string | null
   venue?: string | null
@@ -122,7 +123,7 @@ export function gameMeta(g: GameSeo): Meta {
   return {
     title: `${g.title} Tickets, ${when} | ${g.clubName}`,
     description: clip(`Get tickets for ${g.title} on ${when}${g.venue ? ` at ${g.venue}` : ''}. Secure checkout, tickets by email and QR entry.`),
-    path: `/fixture/${g.clubSlug}/${g.id}`,
+    path: `/fixture/${g.clubSlug}/${g.slug || g.id}`,
     image: g.logoUrl || DEFAULT_IMAGE,
     smallCard: !!g.logoUrl,
     // Past, cancelled and draft games are not worth indexing.

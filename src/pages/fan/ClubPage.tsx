@@ -36,7 +36,7 @@ export default function ClubPage() {
     const [{ data: games }, f, passes, venues, sponsors, plans, mine] = await Promise.all([
       supabase
         .from('games')
-        .select('id, title, opponent, opponent_logo_path, venue, starts_at, status, competition, is_home, club_teams(logo_path)')
+        .select('id, slug, title, opponent, opponent_logo_path, venue, starts_at, status, competition, is_home, club_teams(logo_path)')
         .eq('club_id', c.id)
         .neq('status', 'draft')
         .gte('starts_at', new Date(Date.now() - 6 * 3600 * 1000).toISOString())
@@ -211,7 +211,7 @@ export default function ClubPage() {
                       </p>
                     </div>
                     {g.status === 'on_sale' ? (
-                      <Link to={`/fixture/${c.slug}/${g.id}`} className="btn-primary min-h-[40px] px-3">Buy tickets</Link>
+                      <Link to={`/fixture/${c.slug}/${g.slug ?? g.id}`} className="btn-primary min-h-[40px] px-3">Buy tickets</Link>
                     ) : (
                       <span className="badge">{g.status === 'cancelled' ? 'Cancelled' : 'Sales closed'}</span>
                     )}
