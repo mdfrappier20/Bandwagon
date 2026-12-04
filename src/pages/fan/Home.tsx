@@ -72,30 +72,27 @@ export default function Home() {
       <section className="bg-[#0C336A] px-4 pb-8 pt-4 text-white">
         <div className="mx-auto max-w-5xl">
           <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Find your club.<br />Get your tickets.</h1>
-          <input
-            className="input mt-4 max-w-md text-ink"
-            placeholder="Search clubs and games"
-            aria-label="Search clubs and games"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-          {sportChoices.length > 0 && (
-            <div className="-mx-4 mt-3 overflow-x-auto px-4 pb-1" role="group" aria-label="Filter by sport">
-              <div className="flex w-max gap-2">
-                {['', ...sportChoices].map((s) => (
-                  <button
-                    key={s || 'all'}
-                    type="button"
-                    aria-pressed={sport === s}
-                    onClick={() => setSport(s)}
-                    className={`min-h-[40px] whitespace-nowrap rounded-full border px-4 text-sm font-semibold transition ${sport === s ? 'border-accent bg-accent text-ink' : 'border-white/30 text-white hover:bg-white/10'}`}
-                  >
-                    {s || 'All sports'}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+            <input
+              className="input text-ink sm:max-w-md sm:flex-1"
+              placeholder="Search clubs and games"
+              aria-label="Search clubs and games"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+            {sportChoices.length > 0 && (
+              <select
+                aria-label="Filter by sport"
+                value={sportChoices.includes(sport) ? sport : ''}
+                onChange={(e) => setSport(e.target.value)}
+                className="min-h-[44px] w-full cursor-pointer appearance-none rounded-xl border border-white bg-transparent bg-[length:18px] bg-[right_0.75rem_center] bg-no-repeat py-0 pl-4 pr-10 text-base font-semibold text-white focus:outline-none focus:ring-2 focus:ring-white/50 sm:w-52"
+                style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 8l5 5 5-5'/%3E%3C/svg%3E\")" }}
+              >
+                <option value="" className="text-ink">All sports</option>
+                {sportChoices.map((s) => <option key={s} value={s} className="text-ink">{s}</option>)}
+              </select>
+            )}
+          </div>
         </div>
       </section>
 
