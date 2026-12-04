@@ -1,14 +1,24 @@
 import { useEffect, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { clubTz } from '../../lib/club'
 import { fmtDate, fmtTime } from '../../lib/format'
 import { useAuth } from '../../lib/auth'
+import { knownSport, SPORTS } from '../../lib/sports'
 import { Crest, Empty, ErrorNote, Matchup, Spinner, useAsync } from '../../components/ui'
 
 export default function Home() {
   const { user } = useAuth()
   const [q, setQ] = useState('')
+  const [params, setParams] = useSearchParams()
+  const sport = params.get('sport') ?? ''
+  const setSport = (v: string) =>
+    setParams((p) => {
+      const n = new URLSearchParams(p)
+      if (v) n.set('sport', v)
+      else n.delete('sport')
+      return n
+    }, { replace: true })
 
   const clubs = useAsync(async () => {
     const { data, error } = await supabase
@@ -24,7 +34,7 @@ export default function Home() {
   const games = useAsync(async () => {
     const { data, error } = await supabase
       .from('games')
-      .select('id, title, opponent, opponent_logo_path, is_home, venue, starts_at, club_teams(logo_path), clubs!inner(slug, name, logo_path, is_public, club_settings(timezone))')
+      .select('id, title, opponent, opponent_logo_path, is_home, venue, starts_at, club_teams(logo_path), clubs!inner(slug, name, logo_path, sport, is_public, club_settings(timezone))')
       .eq('clubs.is_public', true)
       .eq('status', 'on_sale')
       .gte('starts_at', new Date().toISOString())
@@ -41,10 +51,20 @@ export default function Home() {
     document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [hash, clubs.loading])
 
+  // A club's sport, tidied so "soccer" and "Soccer" are one choice.
+  const sportOf = (v: string | null | undefined) => (v ?? '').trim() && (knownSport(v) ?? (v ?? '').trim())
+  // Only sports that have a club are offered, listed sports first.
+  const sportChoices = Array.from(new Set((clubs.data ?? []).map((c: any) => sportOf(c.sport)).filter(Boolean) as string[])).sort((a, b) => {
+    const ia = SPORTS.findIndex((s) => s === a)
+    const ib = SPORTS.findIndex((s) => s === b)
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b)
+  })
+  const sportMatches = (v: string | null | undefined) => !sport || sportOf(v) === sport
+
   const needle = q.trim().toLowerCase()
-  const visibleClubs = (clubs.data ?? []).filter((c: any) => !needle || c.name.toLowerCase().includes(needle))
+  const visibleClubs = (clubs.data ?? []).filter((c: any) => sportMatches(c.sport) && (!needle || c.name.toLowerCase().includes(needle)))
   const visibleGames = (games.data ?? []).filter(
-    (g: any) => !needle || `${g.title} ${g.opponent ?? ''} ${g.clubs?.name ?? ''}`.toLowerCase().includes(needle),
+    (g: any) => sportMatches(g.clubs?.sport) && (!needle || `${g.title} ${g.opponent ?? ''} ${g.clubs?.name ?? ''}`.toLowerCase().includes(needle)),
   )
 
   return (
@@ -59,6 +79,23 @@ export default function Home() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
+          {sportChoices.length > 0 && (
+            <div className="-mx-4 mt-3 overflow-x-auto px-4 pb-1" role="group" aria-label="Filter by sport">
+              <div className="flex w-max gap-2">
+                {['', ...sportChoices].map((s) => (
+                  <button
+                    key={s || 'all'}
+                    type="button"
+                    aria-pressed={sport === s}
+                    onClick={() => setSport(s)}
+                    className={`min-h-[40px] whitespace-nowrap rounded-full border px-4 text-sm font-semibold transition ${sport === s ? 'border-accent bg-accent text-ink' : 'border-white/30 text-white hover:bg-white/10'}`}
+                  >
+                    {s || 'All sports'}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
@@ -66,7 +103,7 @@ export default function Home() {
         <section>
           <h2 className="h2 mb-3">Upcoming games</h2>
           {games.loading ? <Spinner /> : games.error ? <ErrorNote error={games.error} /> : visibleGames.length === 0 ? (
-            <Empty title="No games on sale yet">Check back soon, or follow a club to hear first.</Empty>
+            <Empty title={sport || needle ? 'No games match' : 'No games on sale yet'}>{sport ? `No ${sport} games are on sale right now. Try another sport, or follow a club to hear first.` : 'Check back soon, or follow a club to hear first.'}</Empty>
           ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {visibleGames.map((g: any) => {
