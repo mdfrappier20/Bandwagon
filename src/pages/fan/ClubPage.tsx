@@ -7,6 +7,8 @@ import { clubTz } from '../../lib/club'
 import { fmtDate, fmtMonth, fmtTime, formatMoney } from '../../lib/format'
 import { useAuth } from '../../lib/auth'
 import { dollars, track, useClubAnalytics } from '../../lib/analytics'
+import { useSeo } from '../../lib/seo'
+import { clubMeta } from '../../lib/seoPages'
 import { SocialIcon } from '../../components/SocialIcon'
 import { RichView, isBlankRich } from '../../components/RichText'
 import { FACILITIES, FacilityIcon } from '../../lib/venue'
@@ -52,6 +54,19 @@ export default function ClubPage() {
 
   const gaSettings = club.data?.club?.club_settings
   useClubAnalytics((Array.isArray(gaSettings) ? gaSettings[0] : gaSettings)?.ga4_measurement_id)
+  const seoClub = club.data?.club
+  useSeo(
+    seoClub
+      ? clubMeta({
+          name: seoClub.name,
+          slug: seoClub.slug,
+          sport: seoClub.sport,
+          logoUrl: publicImage(seoClub.logo_path),
+          description: (Array.isArray(gaSettings) ? gaSettings[0] : gaSettings)?.description,
+          isPublic: seoClub.is_public,
+        })
+      : null,
+  )
 
   if (club.loading) return <Spinner />
   if (club.error) return <div className="page"><ErrorNote error={club.error} /></div>

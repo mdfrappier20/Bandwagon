@@ -6,6 +6,8 @@ import { clubTz, writeBasket } from '../../lib/club'
 import { bookingFeeCents, fmtDate, fmtTime, formatMoney } from '../../lib/format'
 import { useAuth } from '../../lib/auth'
 import { dollars, track, useClubAnalytics } from '../../lib/analytics'
+import { useSeo } from '../../lib/seo'
+import { gameMeta } from '../../lib/seoPages'
 import { Crest, Empty, ErrorNote, Matchup, Spinner, useAsync } from '../../components/ui'
 
 export default function Fixture() {
@@ -35,6 +37,24 @@ export default function Fixture() {
   const gaSettings = data.data?.game?.clubs?.club_settings
   const gaId = (Array.isArray(gaSettings) ? gaSettings[0] : gaSettings)?.ga4_measurement_id
   useClubAnalytics(gaId)
+  const seoGame = data.data?.game
+  useSeo(
+    seoGame
+      ? gameMeta({
+          id: seoGame.id,
+          title: seoGame.title,
+          opponent: seoGame.opponent,
+          venue: seoGame.venue,
+          startsAt: seoGame.starts_at,
+          status: seoGame.status,
+          clubName: seoGame.clubs?.name,
+          clubSlug: seoGame.clubs?.slug,
+          logoUrl: publicImage(seoGame.clubs?.logo_path),
+          timezone: (Array.isArray(gaSettings) ? gaSettings[0] : gaSettings)?.timezone,
+          isPublic: seoGame.clubs?.is_public,
+        })
+      : null,
+  )
   const viewedGame = data.data?.game?.id
   useEffect(() => {
     if (!data.data || !gaId) return
