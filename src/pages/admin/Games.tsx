@@ -249,6 +249,10 @@ export function GameEdit() {
     })()
   }, [id, clubId, isNew])
 
+  // What the game is called if the title is left blank.
+  const autoName = teams.find((t) => t.id === f.team_id)?.name ?? clubName
+  const autoTitle = f.opponent.trim() ? (f.is_home ? `${autoName} vs ${f.opponent.trim()}` : `${f.opponent.trim()} vs ${autoName}`) : ''
+
   async function saveGame(e: FormEvent) {
     e.preventDefault()
     setError(null)
@@ -333,8 +337,19 @@ export function GameEdit() {
           <Field label="Opposing team"><input className="input" value={f.opponent} onChange={(e) => set('opponent', e.target.value)} placeholder="Type the other team's name" /></Field>
         </div>
         <ImagePicker label="Opposing team logo (optional)" hint="If you don't add one, the Bandwagon logo is used." currentPath={currentOppLogo} placeholderSrc="/logo-mark.png" file={oppLogo} onFile={setOppLogo} />
-        <Field label="Title" hint="Leave blank to use “Your team vs Opposing team” (flipped for away games).">
-          <input className="input" value={f.title} onChange={(e) => set('title', e.target.value)} />
+        <Field label="Title (optional)">
+          <input className="input" value={f.title} onChange={(e) => set('title', e.target.value)} placeholder={autoTitle || 'Filled in automatically from the teams'} />
+          <div className="mt-2 flex gap-2 rounded-xl bg-brand/5 p-3 text-sm text-slate-700">
+            <svg aria-hidden viewBox="0 0 20 20" className="mt-0.5 h-5 w-5 shrink-0 text-brand"><path fill="currentColor" d="M10 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm3.7 6.3-4.4 4.4a1 1 0 0 1-1.4 0L6.3 11.1a1 1 0 1 1 1.4-1.4l.9.9 3.7-3.7a1 1 0 1 1 1.4 1.4z" /></svg>
+            <p>
+              <strong>You can skip this.</strong>{' '}
+              {f.title.trim()
+                ? 'Clear it to go back to the automatic name.'
+                : autoTitle
+                  ? <>This game will be called <strong>{autoTitle}</strong>.</>
+                  : 'Pick your team and the opposing team and the game is named for you, like “Your team vs Opposing team” (flipped for away games).'}
+            </p>
+          </div>
         </Field>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Date and kick-off" hint={`Time zone: ${tz}`}>
