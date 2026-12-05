@@ -163,8 +163,9 @@ export default function ClubPage() {
             </div>
           )}
         </div>
+        {tabs.length > 1 && <TabMenu tabs={tabs} tab={tab} />}
         {tabs.length > 1 && (
-          <nav className="mx-auto flex w-full max-w-5xl gap-1 overflow-x-auto px-2 sm:px-4 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Club page sections" role="tablist">
+          <nav className="mx-auto hidden w-full max-w-5xl gap-1 overflow-x-auto px-2 sm:flex sm:px-4 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Club page sections" role="tablist">
             {tabs.map(([k, label]) => (
               <Link
                 key={k}
@@ -224,6 +225,49 @@ export default function ClubPage() {
       </div>
       )}
       <SponsorGrid sponsors={sponsors} />
+    </div>
+  )
+}
+
+// Phones: one clear "jump to" button that lists every section, instead of a strip that scrolls off the screen.
+function TabMenu({ tabs, tab }: { tabs: [string, string][]; tab: string }) {
+  const [open, setOpen] = useState(false)
+  const current = tabs.find(([k]) => k === tab)?.[1] ?? tabs[0][1]
+  return (
+    <div className="relative mx-auto max-w-5xl px-4 pb-4 sm:hidden">
+      <button
+        type="button"
+        className="flex min-h-[48px] w-full items-center justify-between rounded-xl border border-white/40 bg-white/10 px-4 text-left font-bold"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+          <span className="truncate">{current}</span>
+        </span>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} aria-hidden="true" />
+          <div className="absolute inset-x-4 z-40 mt-2 rounded-2xl border border-slate-200 bg-white p-2 text-ink shadow-xl" role="menu" aria-label="Club page sections">
+            {tabs.map(([k, label]) => (
+              <Link
+                key={k}
+                role="menuitem"
+                replace
+                to={{ hash: `#${TAB_ANCHORS[k]}` }}
+                onClick={() => setOpen(false)}
+                className={`flex min-h-[48px] items-center justify-between rounded-xl px-4 font-semibold ${tab === k ? 'bg-brand text-onbrand' : 'hover:bg-slate-100'}`}
+              >
+                {label}
+                {tab === k && <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>}
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   )
 }
