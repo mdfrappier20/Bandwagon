@@ -236,10 +236,10 @@ function TabMenu({ tabs, tab, clubName }: { tabs: [string, string][]; tab: strin
   return (
     <div className="page flex items-center justify-between gap-3 pb-0 sm:hidden">
       <div className="min-w-0">
-        <p className="truncate text-2xl font-extrabold text-ink">{current}</p>
-        <p className="truncate text-sm font-semibold text-slate-500">{clubName}</p>
+        <p className="truncate text-2xl font-extrabold leading-tight text-ink">{current}</p>
+        <p className="truncate text-sm font-semibold leading-snug text-slate-500">{clubName}</p>
       </div>
-      <div className="relative">
+      <div className="relative flex shrink-0">
         <button
           type="button"
           className="btn-outline min-h-[44px] min-w-[44px] px-3"
