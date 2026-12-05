@@ -167,6 +167,8 @@ Deno.serve(async (req) => {
       // Subscriptions take the platform fee as a percentage of every yearly invoice.
       if (platformFee > 0) body.set('subscription_data[application_fee_percent]', String(Math.round((platformFee / total) * 10000) / 100))
     } else if (platformFee > 0) body.set('payment_intent_data[application_fee_amount]', String(platformFee))
+    // Card statements read "<CLUB>* BANDWAGON" for one-off purchases. Stripe shortens the club's own prefix to fit 22 characters.
+    if (!isMember) body.set('payment_intent_data[statement_descriptor_suffix]', 'BANDWAGON')
     const meta: Record<string, string> = {
       club_id: clubId,
       kind: isMember ? 'membership' : isSeason ? 'season_pass' : 'tickets',
@@ -184,7 +186,7 @@ Deno.serve(async (req) => {
       body.set(isMember ? `subscription_data[metadata][${k}]` : `payment_intent_data[metadata][${k}]`, v)
     }
 
-    const res = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+    const send = () => fetch('https://api.stripe.com/v1/checkout/sessions', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${stripeKey}`,
@@ -193,7 +195,14 @@ Deno.serve(async (req) => {
       },
       body,
     })
-    const session = await res.json()
+    let res = await send()
+    let session = await res.json()
+    if (!res.ok && String(session?.error?.message ?? '').includes('statement_descriptor')) {
+      // Never block a sale over the statement text: retry without it.
+      body.delete('payment_intent_data[statement_descriptor_suffix]')
+      res = await send()
+      session = await res.json()
+    }
     if (!res.ok) throw new HttpError(502, session?.error?.message ?? 'Stripe could not start the payment.')
     return json({ url: session.url })
   } catch (e) {
