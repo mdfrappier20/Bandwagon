@@ -163,9 +163,8 @@ export default function ClubPage() {
             </div>
           )}
         </div>
-        {tabs.length > 1 && <TabMenu tabs={tabs} tab={tab} />}
         {tabs.length > 1 && (
-          <nav className="mx-auto hidden w-full max-w-5xl gap-1 overflow-x-auto px-2 sm:flex sm:px-4 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Club page sections" role="tablist">
+          <nav className="mx-auto flex w-full max-w-5xl gap-1 overflow-x-auto px-2 sm:px-4 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Club page sections" role="tablist">
             {tabs.map(([k, label]) => (
               <Link
                 key={k}
@@ -182,6 +181,7 @@ export default function ClubPage() {
         )}
       </section>
 
+      {tabs.length > 1 && <TabMenu tabs={tabs} tab={tab} clubName={c.name} />}
       {tab === 'memberships' && <MembershipsTab clubName={c.name} clubSlug={c.slug} tz={tz} onSale={!!settings?.memberships_on_sale} plans={plans} mine={mine} onChanged={club.reload} contactEmail={settings?.contact_email} website={website} />}
       {tab === 'venue' && <VenueTab venues={venues} />}
       {tab === 'season' && <SeasonTab clubName={c.name} clubSlug={c.slug} onSale={!!settings?.season_tickets_on_sale} passes={passes} contactEmail={settings?.contact_email} website={website} />}
@@ -229,45 +229,52 @@ export default function ClubPage() {
   )
 }
 
-// Phones: one clear "jump to" button that lists every section, instead of a strip that scrolls off the screen.
-function TabMenu({ tabs, tab }: { tabs: [string, string][]; tab: string }) {
+// Phones: a heading with the current section on the left and a jump menu on the right, like Settings.
+function TabMenu({ tabs, tab, clubName }: { tabs: [string, string][]; tab: string; clubName: string }) {
   const [open, setOpen] = useState(false)
   const current = tabs.find(([k]) => k === tab)?.[1] ?? tabs[0][1]
   return (
-    <div className="relative mx-auto max-w-5xl px-4 pb-4 sm:hidden">
-      <button
-        type="button"
-        className="flex min-h-[48px] w-full items-center justify-between rounded-xl border border-white/40 bg-white/10 px-4 text-left font-bold"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-      >
-        <span className="flex min-w-0 items-center gap-2">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
-          <span className="truncate">{current}</span>
-        </span>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}><path d="m6 9 6 6 6-6" /></svg>
-      </button>
-      {open && (
-        <>
-          <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} aria-hidden="true" />
-          <div className="absolute inset-x-4 z-40 mt-2 rounded-2xl border border-slate-200 bg-white p-2 text-ink shadow-xl" role="menu" aria-label="Club page sections">
-            {tabs.map(([k, label]) => (
-              <Link
-                key={k}
-                role="menuitem"
-                replace
-                to={{ hash: `#${TAB_ANCHORS[k]}` }}
-                onClick={() => setOpen(false)}
-                className={`flex min-h-[48px] items-center justify-between rounded-xl px-4 font-semibold ${tab === k ? 'bg-brand text-onbrand' : 'hover:bg-slate-100'}`}
-              >
-                {label}
-                {tab === k && <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>}
-              </Link>
-            ))}
-          </div>
-        </>
-      )}
+    <div className="page flex items-center justify-between gap-3 pb-0 sm:hidden">
+      <div className="min-w-0">
+        <p className="truncate text-2xl font-extrabold text-ink">{current}</p>
+        <p className="truncate text-sm font-semibold text-slate-500">{clubName}</p>
+      </div>
+      <div className="relative">
+        <button
+          type="button"
+          className="btn-outline min-h-[44px] min-w-[44px] px-3"
+          aria-label="Jump to a section"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M8 6h13M8 12h13M8 18h13" />
+            <circle cx="3.5" cy="6" r="1" fill="currentColor" />
+            <circle cx="3.5" cy="12" r="1" fill="currentColor" />
+            <circle cx="3.5" cy="18" r="1" fill="currentColor" />
+          </svg>
+        </button>
+        {open && (
+          <>
+            <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} aria-hidden="true" />
+            <div className="absolute right-0 z-40 mt-2 w-60 rounded-2xl border border-slate-200 bg-white p-2 shadow-lg" role="menu" aria-label="Club page sections">
+              {tabs.map(([k, label]) => (
+                <Link
+                  key={k}
+                  role="menuitem"
+                  replace
+                  to={{ hash: `#${TAB_ANCHORS[k]}` }}
+                  onClick={() => setOpen(false)}
+                  className={`flex min-h-[44px] items-center rounded-xl px-3 text-sm font-semibold ${tab === k ? 'bg-brand text-onbrand' : 'text-slate-700 hover:bg-slate-100'}`}
+                >
+                  {label}
+                </Link>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
     </div>
   )
 }
