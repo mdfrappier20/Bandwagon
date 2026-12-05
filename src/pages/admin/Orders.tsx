@@ -12,6 +12,7 @@ const COMP_REASONS = ['Away', 'Competition', 'Director', 'League', 'Media', 'Pla
 
 export function OrdersList() {
   const { activeClub } = useAuth()
+  const nav = useNavigate()
   const clubId = activeClub!.club_id
   const [q, setQ] = useState('')
   const [type, setType] = useState('all')
@@ -19,7 +20,7 @@ export function OrdersList() {
   const [exportError, setExportError] = useState<string | null>(null)
 
   const d = useAsync(async () => {
-    const [orders, settings] = await Promise.all([
+    const [orders, settings, names] = await Promise.all([
       supabase
         .from('orders')
         .select('id, order_number, buyer_email, created_at, status, order_type, total_cents, refunded_cents, games(title), order_items(description, quantity)')
@@ -27,9 +28,12 @@ export function OrdersList() {
         .order('created_at', { ascending: false })
         .limit(500),
       supabase.from('club_settings').select('timezone').eq('club_id', clubId).maybeSingle(),
+      supabase.rpc('order_buyer_names', { p_club: clubId }),
     ])
     if (orders.error) throw orders.error
-    return { orders: orders.data ?? [], tz: settings.data?.timezone ?? DEFAULT_TZ }
+    const nameOf: Record<string, string> = {}
+    for (const r of (names.data ?? []) as any[]) if (r.buyer_name) nameOf[r.order_id] = r.buyer_name
+    return { orders: (orders.data ?? []).map((o: any) => ({ ...o, buyer_name: nameOf[o.id] ?? null })), tz: settings.data?.timezone ?? DEFAULT_TZ }
   }, [clubId])
 
   if (d.loading) return <Spinner />
@@ -39,7 +43,7 @@ export function OrdersList() {
   const revenue = live.reduce((s: number, o: any) => s + o.total_cents - o.refunded_cents, 0)
   const rows = orders
     .filter((o: any) => type === 'all' || o.order_type === type)
-    .filter((o: any) => !q || String(o.order_number) === q.replace('#', '') || (o.buyer_email ?? '').toLowerCase().includes(q.toLowerCase()))
+    .filter((o: any) => !q || String(o.order_number) === q.replace('#', '') || (o.buyer_email ?? '').toLowerCase().includes(q.toLowerCase()) || (o.buyer_name ?? '').toLowerCase().includes(q.toLowerCase()))
 
   async function exportCsv() {
     setExporting(true)
@@ -58,12 +62,15 @@ export function OrdersList() {
         all.push(...(data ?? []))
         if ((data ?? []).length < 1000) break
       }
-      const header = ['Order number', 'Date', 'Type', 'Status', 'Email', 'Game', 'Items', 'Currency', 'Subtotal', 'Booking fee', 'Platform fee', 'Total', 'Refunded', 'Comp reason', 'Note']
+      const nm: Record<string, string> = {}
+      for (const o of orders as any[]) if (o.buyer_name) nm[o.order_number] = o.buyer_name
+      const header = ['Order number', 'Date', 'Type', 'Status', 'Name', 'Email', 'Game', 'Items', 'Currency', 'Subtotal', 'Booking fee', 'Platform fee', 'Total', 'Refunded', 'Comp reason', 'Note']
       const rows = all.map((o) => [
         o.order_number,
         csvStamp(o.created_at, tz),
         TYPE_LABEL[o.order_type] ?? o.order_type,
-        o.status,
+        o.status.replace('_', ' '),
+        nm[o.order_number] ?? '',
         o.buyer_email,
         o.games?.title ?? '',
         (o.order_items ?? []).map((i: any) => `${i.quantity} x ${i.description ?? i.item_type}`).join('; '),
@@ -99,7 +106,7 @@ export function OrdersList() {
         <Stat label="Orders" value={live.length} />
       </div>
       <div className="flex flex-col gap-2 sm:flex-row">
-        <input className="input sm:max-w-xs" placeholder="Search order number or email" aria-label="Search orders" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="input sm:max-w-xs" placeholder="Search name, email or order number" aria-label="Search orders" value={q} onChange={(e) => setQ(e.target.value)} />
         <select className="input sm:max-w-[12rem]" aria-label="Order type" value={type} onChange={(e) => setType(e.target.value)}>
           <option value="all">All types</option>
           {Object.entries(TYPE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -108,21 +115,70 @@ export function OrdersList() {
       {rows.length === 0 ? (
         <Empty title="No orders yet" />
       ) : (
-        <div className="space-y-2">
-          {rows.map((o: any) => (
-            <Link key={o.id} to={`/admin/orders/${o.id}`} className="card flex flex-wrap items-center gap-3 hover:border-brand">
-              <div className="min-w-0 flex-1 basis-52">
-                <p className="font-bold">#{o.order_number} <span className="badge ml-1">{TYPE_LABEL[o.order_type]}</span>{o.status !== 'paid' && <span className="badge ml-1 bg-amber-100 text-amber-800">{o.status.replace('_', ' ')}</span>}</p>
-                <p className="truncate text-sm text-slate-500">{o.buyer_email ?? '—'} · {fmtDate(o.created_at, tz)} {fmtTime(o.created_at, tz)}</p>
-                <p className="truncate text-sm">{o.games?.title ? `${o.games.title} · ` : ''}{o.order_items.map((i: any) => `${i.quantity}× ${i.description}`).join(', ')}</p>
-              </div>
-              <p className="font-extrabold">{formatMoney(o.total_cents)}</p>
-            </Link>
-          ))}
-        </div>
+        <>
+          <div className="card hidden overflow-x-auto p-0 md:block">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-3 py-2">Order</th>
+                  <th className="px-3 py-2">Date</th>
+                  <th className="px-3 py-2">Purchaser</th>
+                  <th className="px-3 py-2">Type</th>
+                  <th className="px-3 py-2">Game</th>
+                  <th className="px-3 py-2">Items</th>
+                  <th className="px-3 py-2 text-right">Total</th>
+                  <th className="px-3 py-2">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((o: any) => (
+                  <tr key={o.id} className="cursor-pointer hover:bg-slate-50" onClick={() => nav(`/admin/orders/${o.id}`)}>
+                    <td className="whitespace-nowrap px-3 py-2 font-bold"><Link to={`/admin/orders/${o.id}`} onClick={(e) => e.stopPropagation()} className="hover:underline">#{o.order_number}</Link></td>
+                    <td className="whitespace-nowrap px-3 py-2 text-slate-600">{fmtDate(o.created_at, tz)}<span className="block text-xs text-slate-400">{fmtTime(o.created_at, tz)}</span></td>
+                    <td className="max-w-[14rem] px-3 py-2"><span className="block truncate font-medium">{o.buyer_name ?? '—'}</span><span className="block truncate text-xs text-slate-500">{o.buyer_email ?? ''}</span></td>
+                    <td className="whitespace-nowrap px-3 py-2">{TYPE_LABEL[o.order_type] ?? o.order_type}</td>
+                    <td className="max-w-[12rem] truncate px-3 py-2">{o.games?.title ?? '—'}</td>
+                    <td className="max-w-[16rem] truncate px-3 py-2 text-slate-600">{itemsText(o)}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right font-bold">{formatMoney(o.total_cents)}{o.refunded_cents > 0 && <span className="block text-xs font-semibold text-red-600">−{formatMoney(o.refunded_cents)}</span>}</td>
+                    <td className="whitespace-nowrap px-3 py-2"><StatusBadge status={o.status} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="space-y-2 md:hidden">
+            {rows.map((o: any) => (
+              <Link key={o.id} to={`/admin/orders/${o.id}`} className="card flex flex-wrap items-center gap-3 hover:border-brand">
+                <div className="min-w-0 flex-1 basis-52">
+                  <p className="font-bold">#{o.order_number} <span className="badge ml-1">{TYPE_LABEL[o.order_type]}</span> <StatusBadge status={o.status} /></p>
+                  <p className="truncate text-sm font-medium">{o.buyer_name ?? o.buyer_email ?? '—'}</p>
+                  <p className="truncate text-sm text-slate-500">{o.buyer_name ? `${o.buyer_email ?? ''} · ` : ''}{fmtDate(o.created_at, tz)} {fmtTime(o.created_at, tz)}</p>
+                  <p className="truncate text-sm">{o.games?.title ? `${o.games.title} · ` : ''}{itemsText(o)}</p>
+                </div>
+                <p className="text-right font-extrabold">{formatMoney(o.total_cents)}{o.refunded_cents > 0 && <span className="block text-xs font-semibold text-red-600">−{formatMoney(o.refunded_cents)} refunded</span>}</p>
+              </Link>
+            ))}
+          </div>
+        </>
       )}
     </div>
   )
+}
+
+function itemsText(o: any) {
+  return (o.order_items ?? []).map((i: any) => `${i.quantity}× ${i.description}`).join(', ')
+}
+
+function StatusBadge({ status }: { status: string }) {
+  const map: Record<string, [string, string]> = {
+    paid: ['Paid', 'bg-green-100 text-green-800'],
+    refunded: ['Refunded', 'bg-red-100 text-red-700'],
+    partially_refunded: ['Part refunded', 'bg-amber-100 text-amber-800'],
+    cancelled: ['Cancelled', 'bg-slate-200 text-slate-700'],
+    pending: ['Pending', 'bg-slate-100 text-slate-600'],
+  }
+  const [label, cls] = map[status] ?? [status.replace('_', ' '), 'bg-slate-100 text-slate-600']
+  return <span className={`badge ${cls}`}>{label}</span>
 }
 
 export function OrderDetail() {

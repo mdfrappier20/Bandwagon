@@ -50,6 +50,7 @@ Deno.serve(async (req) => {
       const { data: billing } = await admin.from('club_billing').select('stripe_account_id').eq('club_id', order.club_id).single()
       const headers = { Authorization: `Bearer ${key}`, 'Stripe-Account': billing!.stripe_account_id }
       const body = new URLSearchParams({ amount: String(amount) })
+      body.set('metadata[source]', 'bandwagon') // lets the webhook skip refunds that the app records itself
       if (isMembership) {
         // Membership orders store the Stripe invoice id; find the payment behind it.
         const ir = await fetch(`https://api.stripe.com/v1/invoices/${order.provider_payment_id}?expand[]=payments`, { headers })

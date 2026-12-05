@@ -29,6 +29,41 @@ async function sendTicketEmail(orderId: string) {
 }
 
 
+// A refund made directly in the Stripe dashboard: record it so the order shows as refunded. Refunds made from the app are tagged and skipped.
+async function recordStripeRefund(r: any) {
+  if (!r?.id || r.metadata?.source === 'bandwagon') return
+  if (r.status === 'failed' || r.status === 'canceled') return
+  const pi = typeof r.payment_intent === 'string' ? r.payment_intent : r.payment_intent?.id
+  if (!pi) return // membership invoice refunds are not synced yet
+  const { data: dup } = await admin.from('refunds').select('id').eq('provider_refund_id', r.id).maybeSingle()
+  if (dup) return
+  const { data: order } = await admin.from('orders').select('id, total_cents, refunded_cents').eq('provider', 'stripe').eq('provider_payment_id', pi).maybeSingle()
+  if (!order) return
+  const amount = Number(r.amount)
+  if (!(amount > 0) || order.refunded_cents + amount > order.total_cents) return
+  const { error } = await admin.rpc('record_refund', {
+    p: {
+      order_id: order.id,
+      amount_cents: amount,
+      reason: 'Refunded in Stripe',
+      provider_refund_id: r.id,
+      created_by: null,
+      skip_fee: true, // refunds made in the Stripe dashboard do not return the platform fee
+      void_all: order.refunded_cents + amount >= order.total_cents,
+    },
+  })
+  if (error) throw new Error(`record_refund failed: ${error.message}`)
+  try {
+    await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/send-refund-email`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ order_id: order.id, amount_cents: amount, refund_key: r.id, membership_ended: false, tickets_cancelled: order.refunded_cents + amount >= order.total_cents }),
+    })
+  } catch (e) {
+    console.error('refund email request failed', e)
+  }
+}
+
 const statusOf = (st: string): string | null =>
   st === 'active' || st === 'trialing' ? 'active' : st === 'past_due' || st === 'unpaid' ? 'past_due' : st === 'canceled' ? 'cancelled' : st === 'incomplete_expired' ? 'expired' : null
 
@@ -177,6 +212,8 @@ Deno.serve(async (req) => {
       if (subId && inv.amount_paid > 0) await syncMembership(event.account, subId, inv.id, inv.customer_email)
     } else if (event.type === 'customer.subscription.updated' || event.type === 'customer.subscription.deleted') {
       await syncMembership(event.account, event.data.object.id)
+    } else if (event.type === 'refund.created' || event.type === 'refund.updated') {
+      await recordStripeRefund(event.data.object)
     } else if (event.type === 'account.updated') {
       const a = event.data.object
       await admin.from('club_billing').update({ stripe_charges_enabled: !!a.charges_enabled }).eq('stripe_account_id', a.id)
