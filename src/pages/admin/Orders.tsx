@@ -135,12 +135,6 @@ export function OrdersList() {
       </div>
       <ErrorNote error={exportError} />
       {refundMsg && <p className="rounded-lg bg-slate-100 p-3 text-sm" role="status">{refundMsg}</p>}
-      {sel.size > 0 && (
-        <SelectionBar count={sel.size} onClear={() => setSel(new Set())}>
-          <button className="btn-outline" onClick={() => exportCsv([...sel])} disabled={exporting}>Export</button>
-          <button className="btn-outline text-red-700" onClick={() => { setRefundMsg(null); setConfirmRefund(true) }} disabled={refundable.length === 0}>Refund</button>
-        </SelectionBar>
-      )}
       <Modal open={confirmRefund} onClose={() => !refunding && setConfirmRefund(false)} title="Refund selected orders?">
         <p className="text-sm">This refunds the remaining balance on <b>{refundable.length}</b> order{refundable.length === 1 ? '' : 's'} ({formatMoney(refundTotal)} in total), cancels their tickets, and emails each buyer. Card payments go back through Stripe and Bandwagon's fee is returned. This can't be undone.</p>
         {picked.length > refundable.length && <p className="mt-2 text-sm text-slate-500">{picked.length - refundable.length} selected order{picked.length - refundable.length === 1 ? ' is' : 's are'} already refunded or cancelled and will be skipped.</p>}
@@ -165,6 +159,12 @@ export function OrdersList() {
         <Empty title="No orders yet" />
       ) : (
         <>
+          {sel.size > 0 && (
+            <SelectionBar count={sel.size} onClear={() => setSel(new Set())}>
+              <button className="btn-outline" onClick={() => exportCsv([...sel])} disabled={exporting}>Export</button>
+              <button className="btn-outline text-red-700" onClick={() => { setRefundMsg(null); setConfirmRefund(true) }} disabled={refundable.length === 0}>Refund</button>
+            </SelectionBar>
+          )}
           <div className="card overflow-x-auto p-0">
             <table className="w-full min-w-[58rem] text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">

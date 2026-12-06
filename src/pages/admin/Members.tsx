@@ -95,13 +95,6 @@ export default function Members() {
         <Stat label="All time members" value={String(members.length)} />
       </div>
       {msg && <p className="rounded-lg bg-slate-100 p-3 text-sm" role="status">{msg}</p>}
-      {sel.size > 0 && (
-        <SelectionBar count={sel.size} onClear={() => setSel(new Set())}>
-          <button className="btn-outline" onClick={() => exportCsv(picked)}>Export</button>
-          <button className="btn-outline" onClick={() => run('stop')} disabled={busy || stoppable.length === 0}>{busy ? 'Working…' : 'Stop renewing'}</button>
-          <button className="btn-outline text-red-700" onClick={() => { setMsg(null); setConfirm(true) }} disabled={busy || refundable.length === 0}>Refund</button>
-        </SelectionBar>
-      )}
       <Modal open={confirm} onClose={() => !busy && setConfirm(false)} title="Refund selected members?">
         <p className="text-sm">This refunds the latest membership payment for <b>{refundable.length}</b> member{refundable.length === 1 ? '' : 's'} ({formatMoney(refundTotal)} in total), ends their membership now, cancels their included tickets, and emails each member. Bandwagon's fee is returned on card payments. This can't be undone.</p>
         {picked.length > refundable.length && <p className="mt-2 text-sm text-slate-500">{picked.length - refundable.length} selected member{picked.length - refundable.length === 1 ? ' has' : 's have'} no payment left to refund and will be skipped.</p>}
@@ -116,6 +109,13 @@ export default function Members() {
       ) : (
         <>
           <input className="input" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} />
+          {sel.size > 0 && (
+            <SelectionBar count={sel.size} onClear={() => setSel(new Set())}>
+              <button className="btn-outline" onClick={() => exportCsv(picked)}>Export</button>
+              <button className="btn-outline" onClick={() => run('stop')} disabled={busy || stoppable.length === 0}>{busy ? 'Working…' : 'Stop renewing'}</button>
+              <button className="btn-outline text-red-700" onClick={() => { setMsg(null); setConfirm(true) }} disabled={busy || refundable.length === 0}>Refund</button>
+            </SelectionBar>
+          )}
           <div className="card overflow-x-auto p-0">
             <table className="w-full min-w-[46rem] text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">

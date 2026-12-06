@@ -146,18 +146,13 @@ export function Matchup({ teamPath, teamName, oppPath, oppName, isHome, size = 3
   )
 }
 
-/** Pinned to the bottom of the screen while rows are selected, so it never pushes the list around. */
+/** Compact action row shown just above a table while rows are selected. */
 export function SelectionBar({ count, onClear, children }: { count: number; onClear: () => void; children: ReactNode }) {
   return (
-    <>
-      <div className="h-20" aria-hidden />
-      <div className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-3 py-2 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center gap-2">
-          <p className="shrink-0 pr-1 text-sm font-bold">{count} selected</p>
-          <div className="flex min-w-0 flex-1 flex-wrap justify-end gap-2 [&>button]:!min-h-0 [&>button]:!px-3 [&>button]:!py-2 [&>button]:text-sm [&>button]:whitespace-nowrap">{children}</div>
-          <button className="shrink-0 px-1 text-sm font-semibold text-slate-500" onClick={onClear} aria-label="Clear selection">✕</button>
-        </div>
-      </div>
-    </>
+    <div className="mb-2 flex items-center gap-1.5 rounded-xl border border-brand bg-white px-2.5 py-1.5">
+      <p className="mr-auto whitespace-nowrap text-xs font-bold sm:text-sm">{count} selected</p>
+      <div className="flex items-center gap-1.5 [&>button]:!min-h-0 [&>button]:whitespace-nowrap [&>button]:!px-2.5 [&>button]:!py-1.5 [&>button]:text-xs sm:[&>button]:text-sm">{children}</div>
+      <button className="px-1.5 text-sm font-semibold text-slate-500" onClick={onClear} aria-label="Clear selection">✕</button>
+    </div>
   )
 }
