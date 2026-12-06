@@ -21,6 +21,9 @@ export default function Members() {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [reason, setReason] = useState('')
+  const [detail, setDetail] = useState<any>(null)
+  const [detailBusy, setDetailBusy] = useState(false)
+  const [detailErr, setDetailErr] = useState<string | null>(null)
 
   const d = useAsync(async () => {
     const [m, s, lo] = await Promise.all([
@@ -45,7 +48,6 @@ export default function Members() {
   const rowIds = rows.map((m) => m.id as string)
   const allOn = rowIds.length > 0 && rowIds.every((id) => sel.has(id))
   const picked = members.filter((m) => sel.has(m.id))
-  const stoppable = picked.filter((m) => (m.status === 'active' || m.status === 'past_due') && !m.cancel_at_period_end)
   const refundable = picked.filter((m) => m.latest)
   const refundTotal = refundable.reduce((n, m) => n + m.latest.remaining_cents, 0)
   const toggle = (id: string) => setSel((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n })
@@ -58,14 +60,27 @@ export default function Members() {
     ])
   }
 
-  async function run(kind: 'stop' | 'refund') {
+  async function changeRenewal(m: any, action: 'cancel' | 'resume') {
+    setDetailBusy(true)
+    setDetailErr(null)
+    try {
+      await callFn('manage-membership', { membership_id: m.id, action })
+      setDetail(null)
+      setMsg(action === 'cancel' ? `${m.full_name || m.email} will not renew. They keep their membership until it ends.` : `${m.full_name || m.email} will renew again.`)
+      d.reload()
+    } catch (e: any) {
+      setDetailErr(e.message ?? 'Could not update this membership.')
+    }
+    setDetailBusy(false)
+  }
+
+  async function run(kind: 'refund') {
     setBusy(true)
     let ok = 0
     const failed: string[] = []
-    for (const m of kind === 'stop' ? stoppable : refundable) {
+    for (const m of refundable) {
       try {
-        if (kind === 'stop') await callFn('manage-membership', { membership_id: m.id, action: 'cancel' })
-        else await callFn('refund-order', { order_id: m.latest.order_id, amount_cents: m.latest.remaining_cents, reason: reason || 'Membership refund', void_all: true, cancel_membership: true })
+        await callFn('refund-order', { order_id: m.latest.order_id, amount_cents: m.latest.remaining_cents, reason: reason || 'Membership refund', void_all: true, cancel_membership: true })
         ok++
       } catch (e: any) {
         failed.push(`${m.full_name || m.email}: ${e.message ?? 'failed'}`)
@@ -75,7 +90,7 @@ export default function Members() {
     setConfirm(false)
     setReason('')
     setSel(new Set())
-    setMsg(`${kind === 'stop' ? 'Set to stop renewing' : 'Refunded'}: ${ok} member${ok === 1 ? '' : 's'}.${failed.length ? ` Could not update: ${failed.join('; ')}` : ''}`)
+    setMsg(`Refunded: ${ok} member${ok === 1 ? '' : 's'}.${failed.length ? ` Could not update: ${failed.join('; ')}` : ''}`)
     d.reload()
   }
 
@@ -104,6 +119,29 @@ export default function Members() {
           <button className="btn-primary" onClick={() => run('refund')} disabled={busy}>{busy ? 'Refunding…' : `Refund ${formatMoney(refundTotal)}`}</button>
         </div>
       </Modal>
+      <Modal open={!!detail} onClose={() => !detailBusy && setDetail(null)} title={detail?.full_name || detail?.email}>
+        {detail && (() => {
+          const st = STATUS[detail.status] ?? { label: detail.status, cls: 'bg-slate-100 text-slate-600' }
+          const live = detail.status === 'active' || detail.status === 'past_due'
+          return (
+            <div className="space-y-3 text-sm">
+              {detail.full_name && <p className="text-slate-500">{detail.email}</p>}
+              <p><span className="font-semibold">{detail.plan_name}</span> <span className={`ml-1 rounded-full px-2.5 py-1 text-xs font-bold ${st.cls}`}>{st.label}</span></p>
+              <p className="text-slate-600">Joined {fmtDate(detail.started_at, tz)}{detail.ends_at ? ` · ${detail.status === 'active' ? (detail.cancel_at_period_end ? 'Ends' : 'Renews') : 'Ended'} ${fmtDate(detail.ends_at, tz)}` : ''}</p>
+              <ErrorNote error={detailErr} />
+              {live && (
+                detail.cancel_at_period_end ? (
+                  <button className="btn-outline w-full" onClick={() => changeRenewal(detail, 'resume')} disabled={detailBusy}>{detailBusy ? 'Saving…' : 'Resume renewal'}</button>
+                ) : (
+                  <button className="btn-outline w-full" onClick={() => changeRenewal(detail, 'cancel')} disabled={detailBusy}>{detailBusy ? 'Saving…' : 'Stop renewing'}</button>
+                )
+              )}
+              {live && !detail.cancel_at_period_end && <p className="text-xs text-slate-500">They keep their membership until the year they paid for ends, then it won't renew.</p>}
+              <button className="btn-outline w-full" onClick={() => setDetail(null)} disabled={detailBusy}>Close</button>
+            </div>
+          )
+        })()}
+      </Modal>
       {members.length === 0 ? (
         <Empty title="No members yet">When fans join a membership, they appear here.</Empty>
       ) : (
@@ -112,8 +150,7 @@ export default function Members() {
           {sel.size > 0 && (
             <SelectionBar count={sel.size} onClear={() => setSel(new Set())}>
               <button className="btn-outline" onClick={() => exportCsv(picked)}>Export</button>
-              <button className="btn-outline" onClick={() => run('stop')} disabled={busy || stoppable.length === 0}>{busy ? 'Working…' : 'Stop renewing'}</button>
-              <button className="btn-outline text-red-700" onClick={() => { setMsg(null); setConfirm(true) }} disabled={busy || refundable.length === 0}>Refund</button>
+                  <button className="btn-outline text-red-700" onClick={() => { setMsg(null); setConfirm(true) }} disabled={busy || refundable.length === 0}>Refund</button>
             </SelectionBar>
           )}
           <div className="card overflow-x-auto p-0">
@@ -132,8 +169,8 @@ export default function Members() {
                 {rows.map((m) => {
                   const st = STATUS[m.status] ?? { label: m.status, cls: 'bg-slate-100 text-slate-600' }
                   return (
-                    <tr key={m.id}>
-                      <td className="px-3 py-2"><input type="checkbox" aria-label={`Select ${m.full_name || m.email}`} checked={sel.has(m.id)} onChange={() => toggle(m.id)} /></td>
+                    <tr key={m.id} className="cursor-pointer hover:bg-slate-50" onClick={() => { setDetailErr(null); setDetail(m) }}>
+                      <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${m.full_name || m.email}`} checked={sel.has(m.id)} onChange={() => toggle(m.id)} /></td>
                       <td className="max-w-[16rem] px-3 py-2"><span className="block truncate font-medium">{m.full_name || m.email}</span>{m.full_name && <span className="block truncate text-xs text-slate-500">{m.email}</span>}</td>
                       <td className="whitespace-nowrap px-3 py-2">{m.plan_name}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-slate-600">{fmtDate(m.started_at, tz)}</td>
