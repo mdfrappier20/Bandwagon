@@ -116,8 +116,8 @@ export function OrdersList() {
         <Empty title="No orders yet" />
       ) : (
         <>
-          <div className="card hidden overflow-x-auto p-0 md:block">
-            <table className="w-full text-left text-sm">
+          <div className="card overflow-x-auto p-0">
+            <table className="w-full min-w-[56rem] text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="px-3 py-2">Order</th>
@@ -145,19 +145,6 @@ export function OrdersList() {
                 ))}
               </tbody>
             </table>
-          </div>
-          <div className="space-y-2 md:hidden">
-            {rows.map((o: any) => (
-              <Link key={o.id} to={`/admin/orders/${o.id}`} className="card flex flex-wrap items-center gap-3 hover:border-brand">
-                <div className="min-w-0 flex-1 basis-52">
-                  <p className="font-bold">#{o.order_number} <span className="badge ml-1">{TYPE_LABEL[o.order_type]}</span> <StatusBadge status={o.status} /></p>
-                  <p className="truncate text-sm font-medium">{o.buyer_name ?? o.buyer_email ?? '—'}</p>
-                  <p className="truncate text-sm text-slate-500">{o.buyer_name ? `${o.buyer_email ?? ''} · ` : ''}{fmtDate(o.created_at, tz)} {fmtTime(o.created_at, tz)}</p>
-                  <p className="truncate text-sm">{o.games?.title ? `${o.games.title} · ` : ''}{itemsText(o)}</p>
-                </div>
-                <p className="text-right font-extrabold">{formatMoney(o.total_cents)}{o.refunded_cents > 0 && <span className="block text-xs font-semibold text-red-600">−{formatMoney(o.refunded_cents)} refunded</span>}</p>
-              </Link>
-            ))}
           </div>
         </>
       )}
