@@ -3,7 +3,7 @@ import { callFn, supabase } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
 import { fmtDate, formatMoney, DEFAULT_TZ } from '../../lib/format'
 import { csvStamp, downloadCsv } from '../../lib/csv'
-import { Empty, ErrorNote, Field, Modal, Spinner, Stat, useAsync } from '../../components/ui'
+import { Empty, ErrorNote, Field, Modal, SelectionBar, Spinner, Stat, useAsync } from '../../components/ui'
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   active: { label: 'Active', cls: 'bg-green-100 text-green-800' },
@@ -96,13 +96,11 @@ export default function Members() {
       </div>
       {msg && <p className="rounded-lg bg-slate-100 p-3 text-sm" role="status">{msg}</p>}
       {sel.size > 0 && (
-        <div className="card flex flex-wrap items-center gap-2 border-brand">
-          <p className="mr-auto text-sm font-bold">{sel.size} selected</p>
-          <button className="btn-outline" onClick={() => exportCsv(picked)}>Export selected</button>
+        <SelectionBar count={sel.size} onClear={() => setSel(new Set())}>
+          <button className="btn-outline" onClick={() => exportCsv(picked)}>Export</button>
           <button className="btn-outline" onClick={() => run('stop')} disabled={busy || stoppable.length === 0}>{busy ? 'Working…' : 'Stop renewing'}</button>
-          <button className="btn-outline text-red-700" onClick={() => { setMsg(null); setConfirm(true) }} disabled={busy || refundable.length === 0}>Refund selected</button>
-          <button className="text-sm font-semibold text-slate-500" onClick={() => setSel(new Set())}>Clear</button>
-        </div>
+          <button className="btn-outline text-red-700" onClick={() => { setMsg(null); setConfirm(true) }} disabled={busy || refundable.length === 0}>Refund</button>
+        </SelectionBar>
       )}
       <Modal open={confirm} onClose={() => !busy && setConfirm(false)} title="Refund selected members?">
         <p className="text-sm">This refunds the latest membership payment for <b>{refundable.length}</b> member{refundable.length === 1 ? '' : 's'} ({formatMoney(refundTotal)} in total), ends their membership now, cancels their included tickets, and emails each member. Bandwagon's fee is returned on card payments. This can't be undone.</p>

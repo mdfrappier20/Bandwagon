@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { callFn, supabase } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
 import { centsToDollars, dollarsToCents, fmtDate, fmtTime, formatMoney, DEFAULT_TZ } from '../../lib/format'
-import { Empty, ErrorNote, Field, Modal, Spinner, Stat, useAsync } from '../../components/ui'
+import { Empty, ErrorNote, Field, Modal, SelectionBar, Spinner, Stat, useAsync } from '../../components/ui'
 import { QR } from '../fan/Wallet'
 import { csvMoney, csvStamp, downloadCsv } from '../../lib/csv'
 
@@ -136,12 +136,10 @@ export function OrdersList() {
       <ErrorNote error={exportError} />
       {refundMsg && <p className="rounded-lg bg-slate-100 p-3 text-sm" role="status">{refundMsg}</p>}
       {sel.size > 0 && (
-        <div className="card flex flex-wrap items-center gap-2 border-brand">
-          <p className="mr-auto text-sm font-bold">{sel.size} selected</p>
-          <button className="btn-outline" onClick={() => exportCsv([...sel])} disabled={exporting}>Export selected</button>
-          <button className="btn-outline text-red-700" onClick={() => { setRefundMsg(null); setConfirmRefund(true) }} disabled={refundable.length === 0}>Refund selected</button>
-          <button className="text-sm font-semibold text-slate-500" onClick={() => setSel(new Set())}>Clear</button>
-        </div>
+        <SelectionBar count={sel.size} onClear={() => setSel(new Set())}>
+          <button className="btn-outline" onClick={() => exportCsv([...sel])} disabled={exporting}>Export</button>
+          <button className="btn-outline text-red-700" onClick={() => { setRefundMsg(null); setConfirmRefund(true) }} disabled={refundable.length === 0}>Refund</button>
+        </SelectionBar>
       )}
       <Modal open={confirmRefund} onClose={() => !refunding && setConfirmRefund(false)} title="Refund selected orders?">
         <p className="text-sm">This refunds the remaining balance on <b>{refundable.length}</b> order{refundable.length === 1 ? '' : 's'} ({formatMoney(refundTotal)} in total), cancels their tickets, and emails each buyer. Card payments go back through Stripe and Bandwagon's fee is returned. This can't be undone.</p>
