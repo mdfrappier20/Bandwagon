@@ -18,6 +18,11 @@ export function OrdersList() {
   const [type, setType] = useState('all')
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
+  const [sel, setSel] = useState<Set<string>>(new Set())
+  const [confirmRefund, setConfirmRefund] = useState(false)
+  const [refunding, setRefunding] = useState(false)
+  const [refundMsg, setRefundMsg] = useState<string | null>(null)
+  const [refundReason, setRefundReason] = useState('')
 
   const d = useAsync(async () => {
     const [orders, settings, names] = await Promise.all([
@@ -45,19 +50,19 @@ export function OrdersList() {
     .filter((o: any) => type === 'all' || o.order_type === type)
     .filter((o: any) => !q || String(o.order_number) === q.replace('#', '') || (o.buyer_email ?? '').toLowerCase().includes(q.toLowerCase()) || (o.buyer_name ?? '').toLowerCase().includes(q.toLowerCase()))
 
-  async function exportCsv() {
+  async function exportCsv(ids?: string[]) {
     setExporting(true)
     setExportError(null)
     try {
       // Every order, not just the 500 shown on this page.
       const all: any[] = []
       for (let from = 0; ; from += 1000) {
-        const { data, error } = await supabase
+        let query = supabase
           .from('orders')
           .select('order_number, created_at, status, order_type, buyer_email, currency, subtotal_cents, booking_fee_cents, platform_fee_cents, total_cents, refunded_cents, comp_reason, payment_note, games(title), order_items(item_type, description, quantity, unit_price_cents)')
           .eq('club_id', clubId)
-          .order('created_at', { ascending: false })
-          .range(from, from + 999)
+        if (ids) query = query.in('id', ids)
+        const { data, error } = await query.order('created_at', { ascending: false }).range(from, from + 999)
         if (error) throw error
         all.push(...(data ?? []))
         if ((data ?? []).length < 1000) break
@@ -90,17 +95,63 @@ export function OrdersList() {
     setExporting(false)
   }
 
+  const rowIds = rows.map((o: any) => o.id as string)
+  const allOn = rowIds.length > 0 && rowIds.every((id: string) => sel.has(id))
+  const picked = orders.filter((o: any) => sel.has(o.id))
+  const refundable = picked.filter((o: any) => o.status !== 'cancelled' && o.status !== 'refunded' && o.total_cents - o.refunded_cents > 0)
+  const refundTotal = refundable.reduce((n: number, o: any) => n + o.total_cents - o.refunded_cents, 0)
+  const toggle = (id: string) => setSel((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n })
+  const toggleAll = () => setSel((p) => { const n = new Set(p); rowIds.forEach((id: string) => (allOn ? n.delete(id) : n.add(id))); return n })
+
+  async function refundSelected() {
+    setRefunding(true)
+    let ok = 0
+    const failed: string[] = []
+    for (const o of refundable) {
+      try {
+        await callFn('refund-order', { order_id: o.id, amount_cents: o.total_cents - o.refunded_cents, reason: refundReason || 'Bulk refund', void_all: true })
+        ok++
+      } catch (e: any) {
+        failed.push(`#${o.order_number}: ${e.message ?? 'failed'}`)
+      }
+    }
+    setRefunding(false)
+    setConfirmRefund(false)
+    setRefundReason('')
+    setSel(new Set())
+    setRefundMsg(`Refunded ${ok} order${ok === 1 ? '' : 's'}.${failed.length ? ` Could not refund: ${failed.join('; ')}` : ''}`)
+    d.reload()
+  }
+
   return (
     <div className="page space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="h1">Orders</h1>
         <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center [&>*]:justify-center [&>*]:whitespace-nowrap [&>*]:text-center">
-          <button className="btn-outline" onClick={exportCsv} disabled={exporting}>{exporting ? 'Exporting…' : 'Export CSV'}</button>
+          <button className="btn-outline" onClick={() => exportCsv()} disabled={exporting}>{exporting ? 'Exporting…' : 'Export CSV'}</button>
           <Link to="/admin/orders/new?type=comp" className="btn-outline">Comp tickets</Link>
           <Link to="/admin/orders/new" className="btn-primary col-span-2 sm:col-auto">New order</Link>
         </div>
       </div>
       <ErrorNote error={exportError} />
+      {refundMsg && <p className="rounded-lg bg-slate-100 p-3 text-sm" role="status">{refundMsg}</p>}
+      {sel.size > 0 && (
+        <div className="card flex flex-wrap items-center gap-2 border-brand">
+          <p className="mr-auto text-sm font-bold">{sel.size} selected</p>
+          <button className="btn-outline" onClick={() => exportCsv([...sel])} disabled={exporting}>Export selected</button>
+          <button className="btn-outline text-red-700" onClick={() => { setRefundMsg(null); setConfirmRefund(true) }} disabled={refundable.length === 0}>Refund selected</button>
+          <button className="text-sm font-semibold text-slate-500" onClick={() => setSel(new Set())}>Clear</button>
+        </div>
+      )}
+      <Modal open={confirmRefund} onClose={() => !refunding && setConfirmRefund(false)} title="Refund selected orders?">
+        <p className="text-sm">This refunds the remaining balance on <b>{refundable.length}</b> order{refundable.length === 1 ? '' : 's'} ({formatMoney(refundTotal)} in total), cancels their tickets, and emails each buyer. Card payments go back through Stripe and Bandwagon's fee is returned. This can't be undone.</p>
+        {picked.length > refundable.length && <p className="mt-2 text-sm text-slate-500">{picked.length - refundable.length} selected order{picked.length - refundable.length === 1 ? ' is' : 's are'} already refunded or cancelled and will be skipped.</p>}
+        <Field label="Reason (optional)"><input className="input" value={refundReason} onChange={(e) => setRefundReason(e.target.value)} placeholder="e.g. Game postponed" /></Field>
+        <div className="mt-4 flex justify-end gap-2">
+          <button className="btn-outline" onClick={() => setConfirmRefund(false)} disabled={refunding}>Cancel</button>
+          <button className="btn-primary" onClick={refundSelected} disabled={refunding}>{refunding ? 'Refunding…' : `Refund ${formatMoney(refundTotal)}`}</button>
+        </div>
+      </Modal>
       <div className="grid grid-cols-2 gap-3">
         <Stat label="Revenue" value={formatMoney(revenue)} sub="after refunds" />
         <Stat label="Orders" value={live.length} />
@@ -117,9 +168,10 @@ export function OrdersList() {
       ) : (
         <>
           <div className="card overflow-x-auto p-0">
-            <table className="w-full min-w-[56rem] text-left text-sm">
+            <table className="w-full min-w-[58rem] text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
+                  <th className="w-8 px-3 py-2"><input type="checkbox" aria-label="Select all orders" checked={allOn} onChange={toggleAll} /></th>
                   <th className="px-3 py-2">Order</th>
                   <th className="px-3 py-2">Date</th>
                   <th className="px-3 py-2">Purchaser</th>
@@ -133,6 +185,7 @@ export function OrdersList() {
               <tbody className="divide-y divide-slate-100">
                 {rows.map((o: any) => (
                   <tr key={o.id} className="cursor-pointer hover:bg-slate-50" onClick={() => nav(`/admin/orders/${o.id}`)}>
+                    <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select order ${o.order_number}`} checked={sel.has(o.id)} onChange={() => toggle(o.id)} /></td>
                     <td className="whitespace-nowrap px-3 py-2 font-bold"><Link to={`/admin/orders/${o.id}`} onClick={(e) => e.stopPropagation()} className="hover:underline">#{o.order_number}</Link></td>
                     <td className="whitespace-nowrap px-3 py-2 text-slate-600">{fmtDate(o.created_at, tz)}<span className="block text-xs text-slate-400">{fmtTime(o.created_at, tz)}</span></td>
                     <td className="max-w-[14rem] px-3 py-2"><span className="block truncate font-medium">{o.buyer_name ?? '—'}</span><span className="block truncate text-xs text-slate-500">{o.buyer_email ?? ''}</span></td>
