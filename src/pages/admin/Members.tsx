@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { supabase } from '../../lib/supabase'
+import { callFn, supabase } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
-import { fmtDate, DEFAULT_TZ } from '../../lib/format'
+import { fmtDate, formatMoney, DEFAULT_TZ } from '../../lib/format'
 import { csvStamp, downloadCsv } from '../../lib/csv'
-import { Empty, ErrorNote, Spinner, Stat, useAsync } from '../../components/ui'
+import { Empty, ErrorNote, Field, Modal, Spinner, Stat, useAsync } from '../../components/ui'
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   active: { label: 'Active', cls: 'bg-green-100 text-green-800' },
@@ -16,14 +16,22 @@ export default function Members() {
   const { activeClub } = useAuth()
   const clubId = activeClub!.club_id
   const [q, setQ] = useState('')
+  const [sel, setSel] = useState<Set<string>>(new Set())
+  const [confirm, setConfirm] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [reason, setReason] = useState('')
 
   const d = useAsync(async () => {
-    const [m, s] = await Promise.all([
+    const [m, s, lo] = await Promise.all([
       supabase.rpc('list_club_memberships', { p_club: clubId }),
       supabase.from('club_settings').select('timezone').eq('club_id', clubId).maybeSingle(),
+      supabase.rpc('membership_latest_orders', { p_club: clubId }),
     ])
     if (m.error) throw m.error
-    return { members: (m.data ?? []) as any[], tz: s.data?.timezone ?? DEFAULT_TZ }
+    const latest: Record<string, { order_id: string; remaining_cents: number }> = {}
+    for (const r of (lo.data ?? []) as any[]) latest[r.membership_id] = r
+    return { members: ((m.data ?? []) as any[]).map((x) => ({ ...x, latest: latest[x.id] ?? null })), tz: s.data?.timezone ?? DEFAULT_TZ }
   }, [clubId])
 
   if (d.loading) return <Spinner />
@@ -34,20 +42,49 @@ export default function Members() {
   const needle = q.trim().toLowerCase()
   const rows = members.filter((m) => !needle || (m.full_name ?? '').toLowerCase().includes(needle) || (m.email ?? '').toLowerCase().includes(needle))
 
+  const rowIds = rows.map((m) => m.id as string)
+  const allOn = rowIds.length > 0 && rowIds.every((id) => sel.has(id))
+  const picked = members.filter((m) => sel.has(m.id))
+  const stoppable = picked.filter((m) => (m.status === 'active' || m.status === 'past_due') && !m.cancel_at_period_end)
+  const refundable = picked.filter((m) => m.latest)
+  const refundTotal = refundable.reduce((n, m) => n + m.latest.remaining_cents, 0)
+  const toggle = (id: string) => setSel((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n })
+  const toggleAll = () => setSel((p) => { const n = new Set(p); rowIds.forEach((id) => (allOn ? n.delete(id) : n.add(id))); return n })
+
+  function exportCsv(list: any[]) {
+    downloadCsv(`members-${new Date().toISOString().slice(0, 10)}.csv`, [
+      ['Name', 'Email', 'Plan', 'Status', 'Joined', 'Renews or ends', 'Set to stop renewing'],
+      ...list.map((m) => [m.full_name, m.email, m.plan_name, m.status, csvStamp(m.started_at, tz), csvStamp(m.ends_at, tz), m.cancel_at_period_end ? 'Yes' : 'No']),
+    ])
+  }
+
+  async function run(kind: 'stop' | 'refund') {
+    setBusy(true)
+    let ok = 0
+    const failed: string[] = []
+    for (const m of kind === 'stop' ? stoppable : refundable) {
+      try {
+        if (kind === 'stop') await callFn('manage-membership', { membership_id: m.id, action: 'cancel' })
+        else await callFn('refund-order', { order_id: m.latest.order_id, amount_cents: m.latest.remaining_cents, reason: reason || 'Membership refund', void_all: true, cancel_membership: true })
+        ok++
+      } catch (e: any) {
+        failed.push(`${m.full_name || m.email}: ${e.message ?? 'failed'}`)
+      }
+    }
+    setBusy(false)
+    setConfirm(false)
+    setReason('')
+    setSel(new Set())
+    setMsg(`${kind === 'stop' ? 'Set to stop renewing' : 'Refunded'}: ${ok} member${ok === 1 ? '' : 's'}.${failed.length ? ` Could not update: ${failed.join('; ')}` : ''}`)
+    d.reload()
+  }
+
   return (
     <div className="page space-y-4">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-extrabold">Members</h1>
         {members.length > 0 && (
-          <button
-            className="btn-outline"
-            onClick={() =>
-              downloadCsv(`members-${new Date().toISOString().slice(0, 10)}.csv`, [
-                ['Name', 'Email', 'Plan', 'Status', 'Joined', 'Renews or ends', 'Set to stop renewing'],
-                ...members.map((m) => [m.full_name, m.email, m.plan_name, m.status, csvStamp(m.started_at, tz), csvStamp(m.ends_at, tz), m.cancel_at_period_end ? 'Yes' : 'No']),
-              ])
-            }
-          >
+          <button className="btn-outline" onClick={() => exportCsv(members)}>
             Export CSV
           </button>
         )}
@@ -57,15 +94,35 @@ export default function Members() {
         <Stat label="Not renewing" value={String(stopping)} />
         <Stat label="All time members" value={String(members.length)} />
       </div>
+      {msg && <p className="rounded-lg bg-slate-100 p-3 text-sm" role="status">{msg}</p>}
+      {sel.size > 0 && (
+        <div className="card flex flex-wrap items-center gap-2 border-brand">
+          <p className="mr-auto text-sm font-bold">{sel.size} selected</p>
+          <button className="btn-outline" onClick={() => exportCsv(picked)}>Export selected</button>
+          <button className="btn-outline" onClick={() => run('stop')} disabled={busy || stoppable.length === 0}>{busy ? 'Working…' : 'Stop renewing'}</button>
+          <button className="btn-outline text-red-700" onClick={() => { setMsg(null); setConfirm(true) }} disabled={busy || refundable.length === 0}>Refund selected</button>
+          <button className="text-sm font-semibold text-slate-500" onClick={() => setSel(new Set())}>Clear</button>
+        </div>
+      )}
+      <Modal open={confirm} onClose={() => !busy && setConfirm(false)} title="Refund selected members?">
+        <p className="text-sm">This refunds the latest membership payment for <b>{refundable.length}</b> member{refundable.length === 1 ? '' : 's'} ({formatMoney(refundTotal)} in total), ends their membership now, cancels their included tickets, and emails each member. Bandwagon's fee is returned on card payments. This can't be undone.</p>
+        {picked.length > refundable.length && <p className="mt-2 text-sm text-slate-500">{picked.length - refundable.length} selected member{picked.length - refundable.length === 1 ? ' has' : 's have'} no payment left to refund and will be skipped.</p>}
+        <Field label="Reason (optional)"><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Requested by member" /></Field>
+        <div className="mt-4 flex justify-end gap-2">
+          <button className="btn-outline" onClick={() => setConfirm(false)} disabled={busy}>Cancel</button>
+          <button className="btn-primary" onClick={() => run('refund')} disabled={busy}>{busy ? 'Refunding…' : `Refund ${formatMoney(refundTotal)}`}</button>
+        </div>
+      </Modal>
       {members.length === 0 ? (
         <Empty title="No members yet">When fans join a membership, they appear here.</Empty>
       ) : (
         <>
           <input className="input" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} />
           <div className="card overflow-x-auto p-0">
-            <table className="w-full min-w-[44rem] text-left text-sm">
+            <table className="w-full min-w-[46rem] text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
+                  <th className="w-8 px-3 py-2"><input type="checkbox" aria-label="Select all members" checked={allOn} onChange={toggleAll} /></th>
                   <th className="px-3 py-2">Member</th>
                   <th className="px-3 py-2">Plan</th>
                   <th className="px-3 py-2">Joined</th>
@@ -78,6 +135,7 @@ export default function Members() {
                   const st = STATUS[m.status] ?? { label: m.status, cls: 'bg-slate-100 text-slate-600' }
                   return (
                     <tr key={m.id}>
+                      <td className="px-3 py-2"><input type="checkbox" aria-label={`Select ${m.full_name || m.email}`} checked={sel.has(m.id)} onChange={() => toggle(m.id)} /></td>
                       <td className="max-w-[16rem] px-3 py-2"><span className="block truncate font-medium">{m.full_name || m.email}</span>{m.full_name && <span className="block truncate text-xs text-slate-500">{m.email}</span>}</td>
                       <td className="whitespace-nowrap px-3 py-2">{m.plan_name}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-slate-600">{fmtDate(m.started_at, tz)}</td>
@@ -86,7 +144,7 @@ export default function Members() {
                     </tr>
                   )
                 })}
-                {rows.length === 0 && <tr><td colSpan={5} className="px-3 py-4 text-slate-500">No members match that search.</td></tr>}
+                {rows.length === 0 && <tr><td colSpan={6} className="px-3 py-4 text-slate-500">No members match that search.</td></tr>}
               </tbody>
             </table>
           </div>

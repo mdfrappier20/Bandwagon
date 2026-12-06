@@ -22,7 +22,7 @@ async function caller(req: Request) {
   return data.user
 }
 
-// Lets a member stop (or resume) the yearly renewal of their own membership. They keep it until the paid year ends.
+// Lets a member (or their club's admins) stop or resume the yearly renewal of a membership. They keep it until the paid year ends.
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   try {
@@ -33,7 +33,12 @@ Deno.serve(async (req) => {
     if (!membership_id || !['cancel', 'resume'].includes(action)) throw new HttpError(400, 'Invalid request.')
 
     const { data: m } = await admin.from('memberships').select('id, club_id, user_id, status, provider_subscription_id').eq('id', membership_id).maybeSingle()
-    if (!m || m.user_id !== user.id || !m.provider_subscription_id) throw new HttpError(404, 'Membership not found.')
+    if (!m || !m.provider_subscription_id) throw new HttpError(404, 'Membership not found.')
+    if (m.user_id !== user.id) {
+      // Club owners and admins can also stop or resume renewal for their members.
+      const { data: role } = await admin.from('club_members').select('role').eq('club_id', m.club_id).eq('user_id', user.id).maybeSingle()
+      if (!role || !['owner', 'admin'].includes(role.role)) throw new HttpError(404, 'Membership not found.')
+    }
     if (m.status !== 'active' && m.status !== 'past_due') throw new HttpError(400, 'This membership is no longer active.')
     const { data: billing } = await admin.from('club_billing').select('stripe_account_id').eq('club_id', m.club_id).single()
     if (!billing?.stripe_account_id) throw new HttpError(400, 'This club has no payment account.')
