@@ -53,7 +53,7 @@ export default function Members() {
         )}
       </div>
       <div className="grid grid-cols-3 gap-3">
-        <Stat label="Active" value={String(active)} />
+        <Stat label="Active members" value={String(active)} />
         <Stat label="Not renewing" value={String(stopping)} />
         <Stat label="All time" value={String(members.length)} />
       </div>
