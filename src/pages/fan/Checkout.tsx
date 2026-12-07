@@ -8,11 +8,13 @@ import { bookingFeeCents, fmtDate, fmtTime, formatMoney } from '../../lib/format
 import { Empty, ErrorNote, Spinner, useAsync } from '../../components/ui'
 import { dollars, track, trackPurchaseOnce, useClubAnalytics } from '../../lib/analytics'
 import { AD_COLS } from '../../lib/ads'
+import { useEmbeddedCheckout } from '../../lib/embeddedCheckout'
 
 export function Checkout() {
   const nav = useNavigate()
   const basket = readBasket()
   const [busy, setBusy] = useState(false)
+  const embedded = useEmbeddedCheckout()
   const [error, setError] = useState<string | null>(null)
 
   const data = useAsync(async () => {
@@ -59,12 +61,15 @@ export function Checkout() {
       items: lines.map((l) => ({ item_id: l.productId, item_name: l.product!.name, item_category: 'Ticket', item_brand: club.name, item_variant: game.title, price: dollars(unitOf(l.product!.price_cents)), quantity: l.qty })),
     })
     try {
-      const { url } = await callFn<{ url: string }>('create-checkout', {
-        game_id: basket!.gameId,
-        lines: basket!.lines.map((l) => ({ product_id: l.productId, qty: l.qty })),
-        return_url: window.location.origin,
-      })
-      window.location.href = url
+      await embedded.start(
+        {
+          game_id: basket!.gameId,
+          lines: basket!.lines.map((l) => ({ product_id: l.productId, qty: l.qty })),
+          return_url: window.location.origin,
+        },
+        (sid) => `/checkout/success?session_id=${sid}`,
+      )
+      setBusy(false)
     } catch (e: any) {
       setError(e.message)
       setBusy(false)
@@ -73,6 +78,7 @@ export function Checkout() {
 
   return (
     <div style={brandVars(club.primary_color, club.secondary_color)} className="page max-w-lg space-y-4">
+      {embedded.screen}
       <h1 className="h1">Order summary</h1>
       <div className="card">
         <p className="font-bold">{game.title}</p>
@@ -103,7 +109,7 @@ export function Checkout() {
       </div>
       <ErrorNote error={error} />
       <button className="btn-primary w-full py-3 text-base" onClick={pay} disabled={busy || subtotal <= 0}>
-        {busy ? 'Taking you to payment…' : 'Pay securely'}
+        {busy ? 'Loading payment…' : 'Pay securely'}
       </button>
       <p className="text-center text-xs text-slate-500">Payment is handled by Stripe. Your card details never touch Bandwagon.</p>
       <button className="block w-full text-center text-sm font-semibold text-brand" onClick={() => nav(`/fixture/${basket.clubSlug}/${basket.gameId}`)}>

@@ -8,6 +8,7 @@ import { fmtDate, fmtMonth, fmtTime, formatMoney } from '../../lib/format'
 import { useAuth } from '../../lib/auth'
 import { dollars, track, useClubAnalytics } from '../../lib/analytics'
 import { AD_COLS } from '../../lib/ads'
+import { useEmbeddedCheckout } from '../../lib/embeddedCheckout'
 import { useSeo } from '../../lib/seo'
 import { clubMeta } from '../../lib/seoPages'
 import { SocialIcon } from '../../components/SocialIcon'
@@ -357,6 +358,7 @@ function SeasonTab({ clubName, clubSlug, onSale, passes, contactEmail, website }
   const nav = useNavigate()
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const embedded = useEmbeddedCheckout()
 
   async function buy(id: string) {
     if (!user) return nav(`/login?next=${encodeURIComponent(`/club/${clubSlug}#season-tickets`)}`)
@@ -365,8 +367,8 @@ function SeasonTab({ clubName, clubSlug, onSale, passes, contactEmail, website }
     setBusy(id)
     setError(null)
     try {
-      const { url } = await callFn<{ url: string }>('create-checkout', { season_pass_id: id, return_url: window.location.origin })
-      window.location.href = url
+      await embedded.start({ season_pass_id: id, return_url: window.location.origin }, (sid) => `/checkout/success?session_id=${sid}`)
+      setBusy(null)
     } catch (e: any) {
       setError(e.message)
       setBusy(null)
@@ -382,6 +384,7 @@ function SeasonTab({ clubName, clubSlug, onSale, passes, contactEmail, website }
   }
   return (
     <div className="page space-y-4">
+      {embedded.screen}
       <h2 className="h2">Season tickets</h2>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {passes.map((p) => (
@@ -421,6 +424,7 @@ function MembershipsTab({ clubName, clubSlug, tz, onSale, plans, mine, onChanged
   const nav = useNavigate()
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const embedded = useEmbeddedCheckout()
 
   async function join(id: string) {
     if (!user) return nav(`/login?next=${encodeURIComponent(`/club/${clubSlug}#memberships`)}`)
@@ -429,8 +433,8 @@ function MembershipsTab({ clubName, clubSlug, tz, onSale, plans, mine, onChanged
     setBusy(id)
     setError(null)
     try {
-      const { url } = await callFn<{ url: string }>('create-checkout', { membership_plan_id: id, return_url: window.location.origin })
-      window.location.href = url
+      await embedded.start({ membership_plan_id: id, return_url: window.location.origin }, (sid) => `/checkout/success?kind=membership&plan=${id}&session_id=${sid}`)
+      setBusy(null)
     } catch (e: any) {
       setError(e.message)
       setBusy(null)
@@ -458,6 +462,7 @@ function MembershipsTab({ clubName, clubSlug, tz, onSale, plans, mine, onChanged
   }
   return (
     <div className="page space-y-4">
+      {embedded.screen}
       <h2 className="h2">Memberships</h2>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {plans.map((p) => {

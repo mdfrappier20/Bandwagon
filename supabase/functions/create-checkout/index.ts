@@ -30,6 +30,19 @@ function siteOrigin(returnUrl: string): string {
   return asked === allowed || asked.startsWith('http://localhost') ? asked : allowed
 }
 
+// Apple Pay and Google Pay need the site registered on each club's Stripe account. Best effort, once per club per run.
+const registered = new Set<string>()
+function registerWalletDomain(key: string, account: string, origin: string) {
+  const host = new URL(origin).hostname
+  if (host === 'localhost' || registered.has(`${account}:${host}`)) return
+  registered.add(`${account}:${host}`)
+  fetch('https://api.stripe.com/v1/payment_method_domains', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${key}`, 'Stripe-Account': account, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ domain_name: host }),
+  }).catch(() => undefined)
+}
+
 // All amounts and fees are calculated here, never in the browser.
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
@@ -38,7 +51,7 @@ Deno.serve(async (req) => {
     const stripeKey = Deno.env.get('STRIPE_SECRET_KEY')
     if (!stripeKey) throw new HttpError(503, 'Payments are not switched on yet.')
 
-    const { game_id, lines, return_url, season_pass_id, membership_plan_id } = await req.json()
+    const { game_id, lines, return_url, season_pass_id, membership_plan_id, embedded } = await req.json()
     const isSeason = !!season_pass_id
     const isMember = !!membership_plan_id
     let clubId: string
@@ -144,8 +157,14 @@ Deno.serve(async (req) => {
     const origin = siteOrigin(return_url ?? '')
     const body = new URLSearchParams()
     body.set('mode', isMember ? 'subscription' : 'payment')
-    body.set('success_url', isMember ? `${origin}/checkout/success?kind=membership&plan=${items[0].id}&session_id={CHECKOUT_SESSION_ID}` : `${origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}`)
-    body.set('cancel_url', isSeason || isMember ? `${origin}/` : `${origin}/checkout`)
+    if (embedded) {
+      // The payment form is shown inside Bandwagon's own page; the page moves on by itself when payment completes.
+      body.set('ui_mode', 'embedded')
+      body.set('redirect_on_completion', 'never')
+    } else {
+      body.set('success_url', isMember ? `${origin}/checkout/success?kind=membership&plan=${items[0].id}&session_id={CHECKOUT_SESSION_ID}` : `${origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}`)
+      body.set('cancel_url', isSeason || isMember ? `${origin}/` : `${origin}/checkout`)
+    }
     if (user.email) body.set('customer_email', user.email)
     body.set('client_reference_id', user.id)
     items.forEach((it, i) => {
@@ -203,7 +222,19 @@ Deno.serve(async (req) => {
       res = await send()
       session = await res.json()
     }
+    let uiMode = 'embedded'
+    if (!res.ok && embedded && String(session?.error?.message ?? '').includes('ui_mode')) {
+      // Newer Stripe API versions call the embedded page something else.
+      uiMode = 'embedded_page'
+      body.set('ui_mode', uiMode)
+      res = await send()
+      session = await res.json()
+    }
     if (!res.ok) throw new HttpError(502, session?.error?.message ?? 'Stripe could not start the payment.')
+    if (embedded) {
+      registerWalletDomain(stripeKey, billing.stripe_account_id, origin)
+      return json({ client_secret: session.client_secret, session_id: session.id, account: billing.stripe_account_id, ui_mode: uiMode })
+    }
     return json({ url: session.url })
   } catch (e) {
     const status = e instanceof HttpError ? e.status : 500
