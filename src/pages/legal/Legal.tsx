@@ -180,7 +180,7 @@ export function Privacy() {
       <S title="Summary">
         <p>
           We collect what we need to sell and deliver tickets, run the service and keep it secure. We do not sell your personal information, and we
-          do not use advertising trackers. This policy explains the details. It applies to {BRAND} ({SITE}), run by {COMPANY}, a Missouri limited
+          do not sell it. Advertising trackers load only if you opt in. This policy explains the details. It applies to {BRAND} ({SITE}), run by {COMPANY}, a Missouri limited
           liability company.
         </p>
       </S>
@@ -215,11 +215,12 @@ export function Privacy() {
       </S>
 
       <S title="Who we share it with">
-        <p>We do not sell your personal information or share it for cross-context advertising. We share it only as follows:</p>
+        <p>We do not sell your personal information. We share it only as follows:</p>
         <UL
           items={[
             <><strong>The Club you buy from.</strong> Clubs can see the name, email and order details of people who buy tickets to their events, and scanned status. Clubs handle that information under their own privacy practices.</>,
             <><strong>Service providers</strong> that help us operate Bandwagon: Stripe (payments), Supabase (database, sign-in and file storage), Cloudflare (hosting and security) and Resend (sending email). They may process data only to provide their service to us.</>,
+            <><strong>Advertising networks, only if you opt in.</strong> A club may use its own Google Ads, Meta, TikTok, Snapchat or OpenAI advertising accounts to measure its ads. If you accept advertising cookies, those companies receive what the club's pixels collect, such as your IP address, device details, the pages you view and your purchases. They use it for the club under their own terms.</>,
             <><strong>Legal and safety reasons,</strong> such as responding to valid legal requests, protecting people's safety or rights, or preventing fraud.</>,
             <><strong>A business transfer,</strong> if Bandwagon is merged, sold or reorganized, with notice to you if your information is affected.</>,
           ]}
@@ -231,12 +232,13 @@ export function Privacy() {
         <UL
           items={[
             <><strong>Strictly necessary.</strong> Your sign-in session, your basket, saved preferences such as which view you last used, and a record of your cookie choice. The service cannot work without these, so they do not need your consent.</>,
+            <><strong>Advertising (only if you accept).</strong> A club may add its own advertising pixels (Google Ads, Meta, TikTok, Snapchat and OpenAI Ads) to its pages to measure how its ads lead to ticket sales. If you accept, those companies load and may set cookies and receive your IP address, device details, the pages you view and your purchases. If you decline, none of them load. The club, not Bandwagon, controls its advertising accounts.</>,
             <><strong>Analytics (only if you accept).</strong> On a club's pages, a club may measure visits and ticket sales in its own Google Analytics account. If you accept, Google loads and may set cookies and receive your IP address and device details. If you decline, nothing from Google loads. The club, not Bandwagon, controls that Google Analytics account.</>,
           ]}
         />
         <p>
-          We do not use advertising cookies and we do not sell personal information or share it for cross-context behavioral advertising. We treat a Global
-          Privacy Control signal from your browser as a choice to decline analytics. Stripe may use its own cookies on its payment page to prevent fraud.
+          We do not sell personal information. We treat a Global
+          Privacy Control signal from your browser as a choice to decline analytics and advertising. Stripe may use its own cookies on its payment page to prevent fraud.
         </p>
         <p>
           <strong>Your choice.</strong> We ask on your first visit and remember your answer for 12 months, or until you change it. If you are signed in, we link

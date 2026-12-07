@@ -6,6 +6,7 @@ import { clubTz, writeBasket } from '../../lib/club'
 import { bookingFeeCents, fmtDate, fmtTime, formatMoney } from '../../lib/format'
 import { useAuth } from '../../lib/auth'
 import { dollars, track, useClubAnalytics } from '../../lib/analytics'
+import { AD_COLS, hasAds } from '../../lib/ads'
 import { useSeo } from '../../lib/seo'
 import { gameMeta } from '../../lib/seoPages'
 import { Crest, Empty, ErrorNote, Matchup, Spinner, useAsync } from '../../components/ui'
@@ -21,7 +22,7 @@ export default function Fixture() {
   const data = useAsync(async () => {
     const { data: game, error } = await supabase
       .from('games')
-      .select('*, club_teams(logo_path), clubs!inner(id, slug, name, logo_path, is_public, primary_color, secondary_color, booking_fee_bps, club_settings(timezone, refund_policy, ga4_measurement_id))')
+      .select(`*, club_teams(logo_path), clubs!inner(id, slug, name, logo_path, is_public, primary_color, secondary_color, booking_fee_bps, club_settings(timezone, refund_policy, ga4_measurement_id, ${AD_COLS}))`)
       .eq(isId ? 'id' : 'slug', id)
       .eq('clubs.slug', clubSlug)
       .maybeSingle()
@@ -38,8 +39,10 @@ export default function Fixture() {
   }, [id, clubSlug])
 
   const gaSettings = data.data?.game?.clubs?.club_settings
-  const gaId = (Array.isArray(gaSettings) ? gaSettings[0] : gaSettings)?.ga4_measurement_id
-  useClubAnalytics(gaId)
+  const settingsRow = Array.isArray(gaSettings) ? gaSettings[0] : gaSettings
+  const gaId = settingsRow?.ga4_measurement_id
+  const adsOn = hasAds(settingsRow)
+  useClubAnalytics(gaId, settingsRow)
   const seoGame = data.data?.game
   useSeo(
     seoGame
@@ -66,7 +69,7 @@ export default function Fixture() {
   }, [isId, gameSlug, clubSlug])
   const viewedGame = data.data?.game?.id
   useEffect(() => {
-    if (!data.data || !gaId) return
+    if (!data.data || (!gaId && !adsOn)) return
     const { game: g, products: ps } = data.data
     track('view_item', {
       currency: 'USD',
@@ -74,7 +77,7 @@ export default function Fixture() {
       items: ps.map((x: any) => ({ item_id: x.id, item_name: x.name, item_category: 'Ticket', item_brand: g.clubs?.name, item_variant: g.title, price: dollars(x.price_cents), quantity: 1 })),
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewedGame, gaId])
+  }, [viewedGame, gaId, adsOn])
 
   if (data.loading) return <Spinner />
   if (data.error) return <div className="page"><ErrorNote error={data.error} /></div>

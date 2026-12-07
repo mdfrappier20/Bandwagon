@@ -7,6 +7,7 @@ import { clubTz, readBasket, writeBasket } from '../../lib/club'
 import { bookingFeeCents, fmtDate, fmtTime, formatMoney } from '../../lib/format'
 import { Empty, ErrorNote, Spinner, useAsync } from '../../components/ui'
 import { dollars, track, trackPurchaseOnce, useClubAnalytics } from '../../lib/analytics'
+import { AD_COLS } from '../../lib/ads'
 
 export function Checkout() {
   const nav = useNavigate()
@@ -18,7 +19,7 @@ export function Checkout() {
     if (!basket) return null
     const { data: game } = await supabase
       .from('games')
-      .select('id, title, starts_at, venue, club_id, clubs(name, slug, primary_color, secondary_color, booking_fee_bps, club_settings(timezone, ga4_measurement_id))')
+      .select(`id, title, starts_at, venue, club_id, clubs(name, slug, primary_color, secondary_color, booking_fee_bps, club_settings(timezone, ga4_measurement_id, ${AD_COLS}))`)
       .eq('id', basket.gameId)
       .maybeSingle()
     const { data: products } = await supabase
@@ -34,7 +35,8 @@ export function Checkout() {
   }, [])
 
   const gaSettings = (data.data?.game?.clubs as any)?.club_settings
-  useClubAnalytics((Array.isArray(gaSettings) ? gaSettings[0] : gaSettings)?.ga4_measurement_id)
+  const settingsRow = Array.isArray(gaSettings) ? gaSettings[0] : gaSettings
+  useClubAnalytics(settingsRow?.ga4_measurement_id, settingsRow)
 
   if (!basket) return <div className="page"><Empty title="Your basket is empty"><Link className="font-semibold text-brand" to="/">Find a game</Link></Empty></div>
   if (data.loading) return <Spinner />
@@ -197,12 +199,13 @@ async function reportPurchase(orderId: string | null | undefined) {
   try {
     const { data: o } = await supabase
       .from('orders')
-      .select('id, order_number, currency, booking_fee_cents, total_cents, order_items(id, item_type, description, quantity, unit_price_cents, ticket_product_id, season_pass_id, membership_plan_id), clubs(name, club_settings(ga4_measurement_id))')
+      .select(`id, order_number, currency, booking_fee_cents, total_cents, order_items(id, item_type, description, quantity, unit_price_cents, ticket_product_id, season_pass_id, membership_plan_id), clubs(name, club_settings(ga4_measurement_id, ${AD_COLS}))`)
       .eq('id', orderId)
       .maybeSingle()
     if (!o) return
     const club: any = (o as any).clubs
-    const gaId = (Array.isArray(club?.club_settings) ? club.club_settings[0] : club?.club_settings)?.ga4_measurement_id
+    const cs = Array.isArray(club?.club_settings) ? club.club_settings[0] : club?.club_settings
+    const gaId = cs?.ga4_measurement_id
     const category: Record<string, string> = { ticket: 'Ticket', season_pass: 'Season ticket', membership: 'Membership' }
     trackPurchaseOnce(gaId, String(o.order_number ?? o.id), {
       currency: String(o.currency ?? 'usd').toUpperCase(),
@@ -216,7 +219,7 @@ async function reportPurchase(orderId: string | null | undefined) {
         price: dollars(i.unit_price_cents),
         quantity: i.quantity,
       })),
-    })
+    }, cs)
   } catch {
     /* analytics must never get in the way of the confirmation page */
   }

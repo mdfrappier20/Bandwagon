@@ -7,6 +7,7 @@ import { clubTz } from '../../lib/club'
 import { fmtDate, fmtMonth, fmtTime, formatMoney } from '../../lib/format'
 import { useAuth } from '../../lib/auth'
 import { dollars, track, useClubAnalytics } from '../../lib/analytics'
+import { AD_COLS } from '../../lib/ads'
 import { useSeo } from '../../lib/seo'
 import { clubMeta } from '../../lib/seoPages'
 import { SocialIcon } from '../../components/SocialIcon'
@@ -27,7 +28,7 @@ export default function ClubPage() {
   const club = useAsync(async () => {
     const { data: c, error } = await supabase
       .from('clubs')
-      .select('*, club_settings(timezone, description, contact_email, website_url, address, refund_policy, social_links, youtube_channel_id, season_tickets_on_sale, memberships_on_sale, ga4_measurement_id)')
+      .select(`*, club_settings(timezone, description, contact_email, website_url, address, refund_policy, social_links, youtube_channel_id, season_tickets_on_sale, memberships_on_sale, ga4_measurement_id, ${AD_COLS})`)
       .eq('slug', slug)
       .eq('status', 'active')
       .maybeSingle()
@@ -53,7 +54,8 @@ export default function ClubPage() {
   }, [slug, user?.id])
 
   const gaSettings = club.data?.club?.club_settings
-  useClubAnalytics((Array.isArray(gaSettings) ? gaSettings[0] : gaSettings)?.ga4_measurement_id)
+  const clubSettingsRow = Array.isArray(gaSettings) ? gaSettings[0] : gaSettings
+  useClubAnalytics(clubSettingsRow?.ga4_measurement_id, clubSettingsRow)
   const seoClub = club.data?.club
   useSeo(
     seoClub

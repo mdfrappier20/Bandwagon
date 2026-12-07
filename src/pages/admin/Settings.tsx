@@ -685,7 +685,89 @@ function Integrations() {
           <li>You are the owner of your Google Analytics data, so mention analytics in your own privacy notice too.</li>
         </ul>
       </div>
+      <AdPixels />
     </div>
+  )
+}
+
+/* ---------- Advertising pixels: Google Ads, Meta, TikTok, Snapchat, OpenAI ---------- */
+
+const AD_FIELDS: { key: string; label: string; placeholder: string; re: RegExp; hint: string; transform?: (v: string) => string }[] = [
+  { key: 'google_ads_id', label: 'Google Ads conversion ID', placeholder: 'AW-123456789', re: /^AW-[0-9]{6,15}$/, hint: 'In Google Ads, open Goals, Conversions, then your website conversion action and "Tag setup". The ID starts with AW-.', transform: (v) => v.toUpperCase() },
+  { key: 'google_ads_label', label: 'Google Ads conversion label', placeholder: 'AbC-D_efG-h12', re: /^[A-Za-z0-9_-]{6,40}$/, hint: 'Shown next to the ID in the same place. Needed to count purchases as conversions.' },
+  { key: 'meta_pixel_id', label: 'Meta (Facebook and Instagram) Pixel ID', placeholder: '1234567890123456', re: /^[0-9]{8,20}$/, hint: 'In Meta Events Manager, choose your data source (Pixel). The ID is the number under its name.' },
+  { key: 'tiktok_pixel_id', label: 'TikTok Pixel ID', placeholder: 'C1ABC2DEF3GHI4JKL5MN', re: /^[A-Z0-9]{10,30}$/, hint: 'In TikTok Ads Manager, open Tools, Events, then your web events data source.', transform: (v) => v.toUpperCase() },
+  { key: 'snap_pixel_id', label: 'Snapchat Pixel ID', placeholder: '12345678-abcd-1234-abcd-1234567890ab', re: /^[0-9a-fA-F-]{36}$/, hint: 'In Snapchat Ads Manager, open Events Manager and choose your Snap Pixel. The ID is a long code with dashes.' },
+  { key: 'openai_pixel_id', label: 'OpenAI Ads (ChatGPT) Pixel ID', placeholder: 'Your Pixel ID', re: /^[A-Za-z0-9_-]{6,64}$/, hint: 'In OpenAI Ads Manager, open Conversions, create a data source for your website and copy its Pixel ID.' },
+]
+
+function AdPixels() {
+  const { clubId, data, loading, reload } = useClubRows()
+  const [vals, setVals] = useState<Record<string, string>>({})
+  const [msg, setMsg] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!data?.settings) return
+    const v: Record<string, string> = {}
+    for (const f of AD_FIELDS) v[f.key] = ((data.settings as any)[f.key] as string | null) ?? ''
+    setVals(v)
+  }, [data])
+  if (loading || !data) return <Spinner />
+
+  async function save() {
+    setError(null)
+    setMsg(null)
+    const out: Record<string, string | null> = {}
+    for (const f of AD_FIELDS) {
+      const raw = (vals[f.key] ?? '').trim()
+      const v = f.transform ? f.transform(raw) : raw
+      if (v && !f.re.test(v)) return setError(`${f.label} doesn't look right. ${f.hint}`)
+      out[f.key] = v || null
+    }
+    if (out.google_ads_label && !out.google_ads_id) return setError('Add the Google Ads conversion ID too, or clear the label.')
+    const { error } = await supabase.from('club_settings').update(out).eq('club_id', clubId)
+    if (error) return setError(error.message)
+    reload()
+    setMsg('Saved. Pixels run for fans who accept advertising cookies.')
+    setTimeout(() => setMsg(null), 4000)
+  }
+
+  return (
+    <>
+      <div className="card space-y-3">
+        <div>
+          <p className="font-bold">Advertising pixels</p>
+          <p className="text-sm text-slate-500">Add your own ad account pixels so Google, Meta, TikTok, Snapchat and OpenAI can see which ads lead to ticket sales on your club pages. Leave any you don't use empty.</p>
+        </div>
+        {AD_FIELDS.map((f) => (
+          <Field key={f.key} label={f.label}>
+            <input className="input" placeholder={f.placeholder} autoCapitalize="off" autoCorrect="off" spellCheck={false} value={vals[f.key] ?? ''} onChange={(e) => setVals((p) => ({ ...p, [f.key]: e.target.value }))} />
+            <span className="mt-1 block text-xs text-slate-500">{f.hint}</span>
+          </Field>
+        ))}
+        <ErrorNote error={error} />
+        {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
+        <button className="btn-primary" onClick={save}>Save</button>
+      </div>
+      <div className="card space-y-2 text-sm text-slate-600">
+        <p className="font-bold text-ink">What gets sent</p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>A page view for your club page, each tab, game pages and checkout.</li>
+          <li>When a fan opens a game, starts checkout, and when payment is confirmed. Purchases include the order total, currency and items, so ad platforms can optimize for sales.</li>
+          <li>Google Ads counts a sale as a conversion only if you add the conversion label.</li>
+        </ul>
+        <p className="font-bold text-ink">Good to know</p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li><strong>Fans are asked first.</strong> Pixels load only for fans who accept advertising cookies in Bandwagon's cookie banner. Fans who decline, and browsers sending the Global Privacy Control signal, are not measured, so your ad reports will show fewer conversions than really happened.</li>
+          <li>Payment happens on Stripe's page, so a purchase is reported when the fan returns to your confirmation page. A fan who closes the tab right after paying may not be counted. Renewals, refunds and door sales are not reported.</li>
+          <li>Only your own pixels run, and only on your club's pages. Bandwagon never sends one club's visitors to another club's pixel.</li>
+          <li>Snapchat sends every event to every pixel on a page, so if a visitor browses two clubs that both use Snapchat in one visit, only the first club's pixel runs.</li>
+          <li>You are responsible for your ad accounts and their terms, including a privacy notice that mentions advertising. These pixels send personal information (such as IP address and purchase details) to the ad platforms.</li>
+          <li>Use each platform's test tool to check events: Google Tag Assistant, Meta Pixel Helper, TikTok Pixel Helper, Snap Pixel Helper, and OpenAI's Ads Manager event view. Accept advertising cookies on your own browser first.</li>
+        </ul>
+      </div>
+    </>
   )
 }
 

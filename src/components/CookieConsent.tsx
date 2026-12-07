@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
-import { setAnalyticsConsent, syncConsentWithAccount, useConsent } from '../lib/consent'
+import { setConsent, syncConsentWithAccount, useConsent } from '../lib/consent'
 import { Modal } from './ui'
 
 // Staff tools (scanner, club admin, platform admin) load no analytics, so they never show the banner.
@@ -13,6 +13,7 @@ export default function CookieConsent() {
   const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
   const [analytics, setAnalytics] = useState(false)
+  const [marketing, setMarketing] = useState(false)
 
   // Signed-in visitors are recognised on every device.
   useEffect(() => {
@@ -23,14 +24,15 @@ export default function CookieConsent() {
   useEffect(() => {
     const show = () => {
       setAnalytics(consent.analytics)
+      setMarketing(consent.marketing)
       setOpen(true)
     }
     window.addEventListener('bw:cookie-settings', show)
     return () => window.removeEventListener('bw:cookie-settings', show)
-  }, [consent.analytics])
+  }, [consent.analytics, consent.marketing])
 
-  const save = (value: boolean) => {
-    setAnalyticsConsent(value, consent.decided ? 'settings' : 'banner')
+  const save = (a: boolean, m: boolean) => {
+    setConsent(a, m, consent.decided ? 'settings' : 'banner')
     setOpen(false)
   }
 
@@ -44,14 +46,14 @@ export default function CookieConsent() {
             <div className="text-sm text-slate-700">
               <p className="font-bold text-ink">Your privacy choices</p>
               <p className="mt-1">
-                We use essential storage to keep you signed in and your basket working. With your permission, we also use Google Analytics so clubs can see visits and ticket sales on their pages. We don't use advertising cookies or sell your data.{' '}
+                We use essential storage to keep you signed in and your basket working. With your permission, we also use Google Analytics so clubs can see visits and ticket sales on their pages, and advertising pixels (such as Google, Meta, TikTok, Snapchat and OpenAI) so clubs can measure their ads. We don't sell your data.{' '}
                 <Link to="/privacy" className="font-semibold text-brand underline">Privacy policy</Link>
               </p>
             </div>
             <div className="grid shrink-0 grid-cols-2 gap-2 sm:w-72">
-              <button className="btn-primary min-h-[44px]" onClick={() => save(false)}>Reject all</button>
-              <button className="btn-primary min-h-[44px]" onClick={() => save(true)}>Accept all</button>
-              <button className="btn-outline col-span-2 min-h-[44px]" onClick={() => { setAnalytics(false); setOpen(true) }}>Choose</button>
+              <button className="btn-primary min-h-[44px]" onClick={() => save(false, false)}>Reject all</button>
+              <button className="btn-primary min-h-[44px]" onClick={() => save(true, true)}>Accept all</button>
+              <button className="btn-outline col-span-2 min-h-[44px]" onClick={() => { setAnalytics(false); setMarketing(false); setOpen(true) }}>Choose</button>
             </div>
           </div>
         </div>
@@ -61,7 +63,7 @@ export default function CookieConsent() {
         <div className="space-y-4 text-sm">
           <p className="text-slate-600">Choose what we may store on your device. You can change this at any time from "Cookie settings" at the bottom of any page.</p>
           {consent.gpc && !consent.decided && (
-            <p className="rounded-xl bg-slate-100 p-3 text-slate-700">Your browser is sending a Global Privacy Control signal, so analytics stay off unless you turn them on here.</p>
+            <p className="rounded-xl bg-slate-100 p-3 text-slate-700">Your browser is sending a Global Privacy Control signal, so analytics and advertising stay off unless you turn them on here.</p>
           )}
 
           <div className="rounded-xl border border-slate-200 p-3">
@@ -82,15 +84,25 @@ export default function CookieConsent() {
             <input type="checkbox" role="switch" className="mt-1 h-6 w-6 shrink-0 accent-brand" checked={analytics} onChange={(e) => setAnalytics(e.target.checked)} aria-label="Analytics" />
           </label>
 
+          <label className="flex cursor-pointer items-start justify-between gap-3 rounded-xl border border-slate-200 p-3">
+            <span>
+              <span className="block font-bold">Advertising</span>
+              <span className="mt-1 block text-slate-600">
+                Lets the club whose page you're viewing measure its ads (for example on Google, Meta, TikTok, Snapchat or ChatGPT) using that club's own advertising accounts. Those companies may set cookies and receive your IP address, device details and what you viewed or bought. Off by default.
+              </span>
+            </span>
+            <input type="checkbox" role="switch" className="mt-1 h-6 w-6 shrink-0 accent-brand" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} aria-label="Advertising" />
+          </label>
+
           <p className="text-xs text-slate-500">
-            We don't use advertising cookies and we don't sell or share personal information for advertising. We honor the Global Privacy Control signal. See our{' '}
+            We don't sell your personal information. We honor the Global Privacy Control signal. See our{' '}
             <Link to="/privacy" className="font-semibold underline" onClick={() => setOpen(false)}>privacy policy</Link>.
           </p>
 
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-            <button className="btn-primary min-h-[44px]" onClick={() => save(false)}>Reject all</button>
-            <button className="btn-primary min-h-[44px]" onClick={() => save(true)}>Accept all</button>
-            <button className="btn-outline min-h-[44px]" onClick={() => save(analytics)}>Save choices</button>
+            <button className="btn-primary min-h-[44px]" onClick={() => save(false, false)}>Reject all</button>
+            <button className="btn-primary min-h-[44px]" onClick={() => save(true, true)}>Accept all</button>
+            <button className="btn-outline min-h-[44px]" onClick={() => save(analytics, marketing)}>Save choices</button>
           </div>
         </div>
       </Modal>
