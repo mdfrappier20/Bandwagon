@@ -8,10 +8,11 @@ import { BrandPreview, ColorField, ImagePicker } from '../../components/Branding
 import { FACILITIES } from '../../lib/venue'
 import { RichEditor } from '../../components/RichText'
 import SportSelect from '../../components/SportSelect'
+import PromoCodes from './PromoCodes'
 import { Crest, Empty, ErrorNote, Field, Spinner, Toggle, useAsync } from '../../components/ui'
 
-type Tab = 'details' | 'branding' | 'teams' | 'tickets' | 'season' | 'memberships' | 'venues' | 'sponsors' | 'social' | 'integrations' | 'payments' | 'admin'
-const TABS: [Tab, string][] = [['details', 'Club details'], ['branding', 'Branding'], ['teams', 'Teams'], ['tickets', 'Ticket types'], ['season', 'Season tickets'], ['memberships', 'Memberships'], ['venues', 'Venues'], ['sponsors', 'Sponsors'], ['social', 'Social & feeds'], ['integrations', 'Integrations'], ['payments', 'Payments'], ['admin', 'Users']]
+type Tab = 'details' | 'branding' | 'teams' | 'tickets' | 'season' | 'memberships' | 'promos' | 'venues' | 'sponsors' | 'social' | 'integrations' | 'payments' | 'admin'
+const TABS: [Tab, string][] = [['details', 'Club details'], ['branding', 'Branding'], ['teams', 'Teams'], ['tickets', 'Ticket types'], ['season', 'Season tickets'], ['memberships', 'Memberships'], ['promos', 'Promo codes'], ['venues', 'Venues'], ['sponsors', 'Sponsors'], ['social', 'Social & feeds'], ['integrations', 'Integrations'], ['payments', 'Payments'], ['admin', 'Users']]
 
 export default function Settings() {
   const [params, setParams] = useSearchParams()
@@ -78,6 +79,7 @@ export default function Settings() {
           {tab === 'tickets' && <TicketTypes />}
           {tab === 'season' && <SeasonTickets />}
           {tab === 'memberships' && <Memberships />}
+          {tab === 'promos' && <PromoCodes />}
           {tab === 'venues' && <Venues />}
           {tab === 'sponsors' && <Sponsors />}
           {tab === 'social' && <SocialTab />}

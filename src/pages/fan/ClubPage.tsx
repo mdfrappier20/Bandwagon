@@ -8,6 +8,7 @@ import { fmtDate, fmtMonth, fmtTime, formatMoney } from '../../lib/format'
 import { useAuth } from '../../lib/auth'
 import { dollars, track, useClubAnalytics } from '../../lib/analytics'
 import { AD_COLS } from '../../lib/ads'
+import { PromoPrompt } from '../../components/PromoBox'
 import { useEmbeddedCheckout } from '../../lib/embeddedCheckout'
 import { useSeo } from '../../lib/seo'
 import { clubMeta } from '../../lib/seoPages'
@@ -185,9 +186,9 @@ export default function ClubPage() {
       </section>
 
       {tabs.length > 1 && <TabMenu tabs={tabs} tab={tab} clubName={c.name} />}
-      {tab === 'memberships' && <MembershipsTab clubName={c.name} clubSlug={c.slug} tz={tz} onSale={!!settings?.memberships_on_sale} plans={plans} mine={mine} onChanged={club.reload} contactEmail={settings?.contact_email} website={website} />}
+      {tab === 'memberships' && <MembershipsTab clubId={c.id} clubName={c.name} clubSlug={c.slug} tz={tz} onSale={!!settings?.memberships_on_sale} plans={plans} mine={mine} onChanged={club.reload} contactEmail={settings?.contact_email} website={website} />}
       {tab === 'venue' && <VenueTab venues={venues} />}
-      {tab === 'season' && <SeasonTab clubName={c.name} clubSlug={c.slug} onSale={!!settings?.season_tickets_on_sale} passes={passes} contactEmail={settings?.contact_email} website={website} />}
+      {tab === 'season' && <SeasonTab clubId={c.id} clubName={c.name} clubSlug={c.slug} onSale={!!settings?.season_tickets_on_sale} passes={passes} contactEmail={settings?.contact_email} website={website} />}
       {tab === 'watch' && <WatchTab clubId={c.id} channelId={settings?.youtube_channel_id} youtubeUrl={links.youtube} />}
       {tab === 'tickets' && (
       <div className="page space-y-6">
@@ -353,21 +354,26 @@ function WatchTab({ clubId, channelId, youtubeUrl }: { clubId: string; channelId
   )
 }
 
-function SeasonTab({ clubName, clubSlug, onSale, passes, contactEmail, website }: { clubName: string; clubSlug: string; onSale: boolean; passes: any[]; contactEmail?: string | null; website: string | null }) {
+function SeasonTab({ clubId, clubName, clubSlug, onSale, passes, contactEmail, website }: { clubId: string; clubName: string; clubSlug: string; onSale: boolean; passes: any[]; contactEmail?: string | null; website: string | null }) {
   const { user } = useAuth()
   const nav = useNavigate()
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const embedded = useEmbeddedCheckout()
 
-  async function buy(id: string) {
+  const [ask, setAsk] = useState<string | null>(null)
+  function pick(id: string) {
     if (!user) return nav(`/login?next=${encodeURIComponent(`/club/${clubSlug}#season-tickets`)}`)
+    setAsk(id)
+  }
+  async function buy(id: string, code?: string) {
+    setAsk(null)
     const pass = passes.find((x) => x.id === id)
     if (pass) track('begin_checkout', { currency: 'USD', value: dollars(pass.price_cents), items: [{ item_id: pass.id, item_name: pass.name, item_category: 'Season ticket', item_brand: clubName, price: dollars(pass.price_cents), quantity: 1 }] })
     setBusy(id)
     setError(null)
     try {
-      await embedded.start({ season_pass_id: id, return_url: window.location.origin }, (sid) => `/checkout/success?session_id=${sid}`)
+      await embedded.start({ season_pass_id: id, promo_code: code, return_url: window.location.origin }, (sid) => `/checkout/success?session_id=${sid}`)
       setBusy(null)
     } catch (e: any) {
       setError(e.message)
@@ -385,6 +391,7 @@ function SeasonTab({ clubName, clubSlug, onSale, passes, contactEmail, website }
   return (
     <div className="page space-y-4">
       {embedded.screen}
+      {ask && passes.find((x) => x.id === ask) && <PromoPrompt key={ask} open onClose={() => setAsk(null)} clubId={clubId} kind="season" target={ask} name={passes.find((x) => x.id === ask)!.name} price={passes.find((x) => x.id === ask)!.price_cents} onContinue={(code) => buy(ask, code)} />}
       <h2 className="h2">Season tickets</h2>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {passes.map((p) => (
@@ -393,7 +400,7 @@ function SeasonTab({ clubName, clubSlug, onSale, passes, contactEmail, website }
               <h3 className="text-lg font-extrabold">{p.name}</h3>
               <p className="text-2xl font-extrabold text-brand">{formatMoney(p.price_cents)}</p>
             </div>
-            <button className="btn-primary w-full" onClick={() => buy(p.id)} disabled={busy !== null}>
+            <button className="btn-primary w-full" onClick={() => pick(p.id)} disabled={busy !== null}>
               {busy === p.id ? 'Opening checkout…' : 'Buy season ticket'}
             </button>
             {!isBlankRich(p.benefits_html) && (
@@ -419,21 +426,26 @@ function SeasonTab({ clubName, clubSlug, onSale, passes, contactEmail, website }
   )
 }
 
-function MembershipsTab({ clubName, clubSlug, tz, onSale, plans, mine, onChanged, contactEmail, website }: { clubName: string; clubSlug: string; tz: string; onSale: boolean; plans: any[]; mine: any[]; onChanged: () => void; contactEmail?: string | null; website: string | null }) {
+function MembershipsTab({ clubId, clubName, clubSlug, tz, onSale, plans, mine, onChanged, contactEmail, website }: { clubId: string; clubName: string; clubSlug: string; tz: string; onSale: boolean; plans: any[]; mine: any[]; onChanged: () => void; contactEmail?: string | null; website: string | null }) {
   const { user } = useAuth()
   const nav = useNavigate()
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const embedded = useEmbeddedCheckout()
 
-  async function join(id: string) {
+  const [ask, setAsk] = useState<string | null>(null)
+  function pick(id: string) {
     if (!user) return nav(`/login?next=${encodeURIComponent(`/club/${clubSlug}#memberships`)}`)
+    setAsk(id)
+  }
+  async function join(id: string, code?: string) {
+    setAsk(null)
     const plan = plans.find((x) => x.id === id)
     if (plan) track('begin_checkout', { currency: 'USD', value: dollars(plan.price_cents), items: [{ item_id: plan.id, item_name: plan.name, item_category: 'Membership', item_brand: clubName, price: dollars(plan.price_cents), quantity: 1 }] })
     setBusy(id)
     setError(null)
     try {
-      await embedded.start({ membership_plan_id: id, return_url: window.location.origin }, (sid) => `/checkout/success?kind=membership&plan=${id}&session_id=${sid}`)
+      await embedded.start({ membership_plan_id: id, promo_code: code, return_url: window.location.origin }, (sid) => `/checkout/success?kind=membership&plan=${id}&session_id=${sid}`)
       setBusy(null)
     } catch (e: any) {
       setError(e.message)
@@ -463,6 +475,7 @@ function MembershipsTab({ clubName, clubSlug, tz, onSale, plans, mine, onChanged
   return (
     <div className="page space-y-4">
       {embedded.screen}
+      {ask && plans.find((x) => x.id === ask) && <PromoPrompt key={ask} open onClose={() => setAsk(null)} clubId={clubId} kind="membership" target={ask} name={plans.find((x) => x.id === ask)!.name} price={plans.find((x) => x.id === ask)!.price_cents} yearlyNote onContinue={(code) => join(ask, code)} />}
       <h2 className="h2">Memberships</h2>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {plans.map((p) => {
@@ -490,7 +503,7 @@ function MembershipsTab({ clubName, clubSlug, tz, onSale, plans, mine, onChanged
                   </button>
                 </div>
               ) : onSale ? (
-                <button className="btn-primary w-full" onClick={() => join(p.id)} disabled={busy !== null}>
+                <button className="btn-primary w-full" onClick={() => pick(p.id)} disabled={busy !== null}>
                   {busy === p.id ? 'Opening checkout…' : 'Join'}
                 </button>
               ) : (

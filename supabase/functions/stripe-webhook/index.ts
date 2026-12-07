@@ -68,7 +68,7 @@ const statusOf = (st: string): string | null =>
   st === 'active' || st === 'trialing' ? 'active' : st === 'past_due' || st === 'unpaid' ? 'past_due' : st === 'canceled' ? 'cancelled' : st === 'incomplete_expired' ? 'expired' : null
 
 // Reads the subscription from Stripe (the source of truth), then updates our membership row and, for a paid invoice, records it once.
-async function syncMembership(account: string | undefined, subId: string, invoiceId?: string | null, buyerEmail?: string | null) {
+async function syncMembership(account: string | undefined, subId: string, invoiceId?: string | null, buyerEmail?: string | null, discountCents = 0) {
   const key = Deno.env.get('STRIPE_SECRET_KEY')
   if (!key || !subId) return
   const headers: Record<string, string> = { Authorization: `Bearer ${key}` }
@@ -95,6 +95,8 @@ async function syncMembership(account: string | undefined, subId: string, invoic
       name: m.plan_name ?? 'Membership',
       currency: sub.currency,
       subtotal_cents: Number(m.subtotal),
+      discount_cents: discountCents,
+      promo_code_id: m.promo_code_id || null,
       booking_fee_cents: Number(m.booking_fee),
       platform_fee_cents: Number(m.platform_fee),
       fee_mode: m.fee_mode,
@@ -146,7 +148,7 @@ Deno.serve(async (req) => {
       const s = event.data.object
       const m = s.metadata ?? {}
       if (s.mode === 'subscription' && m.kind === 'membership') {
-        if (s.payment_status === 'paid' && s.subscription) await syncMembership(event.account, s.subscription, s.invoice, s.customer_details?.email ?? s.customer_email)
+        if (s.payment_status === 'paid' && s.subscription) await syncMembership(event.account, s.subscription, s.invoice, s.customer_details?.email ?? s.customer_email, Number(s.total_details?.amount_discount ?? 0))
       } else if (s.payment_status === 'paid' && m.kind === 'season_pass' && m.club_id && m.season_pass_id && m.buyer_id) {
         const { data: profile } = await admin.from('profiles').select('full_name, email').eq('id', m.buyer_id).maybeSingle()
         const { data: orderId, error } = await admin.rpc('fulfill_season_pass', {
@@ -163,6 +165,8 @@ Deno.serve(async (req) => {
             provider_session_id: s.id,
             currency: s.currency,
             subtotal_cents: Number(m.subtotal),
+            discount_cents: Number(m.discount ?? 0),
+            promo_code_id: m.promo_code_id || null,
             booking_fee_cents: Number(m.booking_fee),
             platform_fee_cents: Number(m.platform_fee),
             fee_mode: m.fee_mode,
@@ -172,7 +176,7 @@ Deno.serve(async (req) => {
         })
         if (error) throw new Error(`fulfill_season_pass failed: ${error.message}`)
         if (orderId) await sendTicketEmail(orderId)
-        if (s.amount_total !== Number(m.subtotal) + Number(m.booking_fee)) console.error('Amount mismatch on session', s.id)
+        if (s.amount_total !== Number(m.subtotal) - Number(m.discount ?? 0) + Number(m.booking_fee)) console.error('Amount mismatch on session', s.id)
       } else if (s.payment_status === 'paid' && m.club_id && m.game_id && m.buyer_id) {
         const parsed = String(m.lines)
           .split('|')
@@ -193,6 +197,8 @@ Deno.serve(async (req) => {
             provider_session_id: s.id,
             currency: s.currency,
             subtotal_cents: Number(m.subtotal),
+            discount_cents: Number(m.discount ?? 0),
+            promo_code_id: m.promo_code_id || null,
             booking_fee_cents: Number(m.booking_fee),
             platform_fee_cents: Number(m.platform_fee),
             fee_mode: m.fee_mode,
@@ -204,12 +210,12 @@ Deno.serve(async (req) => {
         })
         if (error) throw new Error(`fulfill_order failed: ${error.message}`)
         if (orderId) await sendTicketEmail(orderId)
-        if (s.amount_total !== Number(m.subtotal) + Number(m.booking_fee)) console.error('Amount mismatch on session', s.id)
+        if (s.amount_total !== Number(m.subtotal) - Number(m.discount ?? 0) + Number(m.booking_fee)) console.error('Amount mismatch on session', s.id)
       }
     } else if (event.type === 'invoice.paid') {
       const inv = event.data.object
       const subId = inv.subscription ?? inv.parent?.subscription_details?.subscription
-      if (subId && inv.amount_paid > 0) await syncMembership(event.account, subId, inv.id, inv.customer_email)
+      if (subId && inv.amount_paid > 0) await syncMembership(event.account, subId, inv.id, inv.customer_email, (inv.total_discount_amounts ?? []).reduce((a: number, d: any) => a + (d.amount ?? 0), 0))
     } else if (event.type === 'customer.subscription.updated' || event.type === 'customer.subscription.deleted') {
       await syncMembership(event.account, event.data.object.id)
     } else if (event.type === 'refund.created' || event.type === 'refund.updated') {

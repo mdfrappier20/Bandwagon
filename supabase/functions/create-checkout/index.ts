@@ -51,7 +51,7 @@ Deno.serve(async (req) => {
     const stripeKey = Deno.env.get('STRIPE_SECRET_KEY')
     if (!stripeKey) throw new HttpError(503, 'Payments are not switched on yet.')
 
-    const { game_id, lines, return_url, season_pass_id, membership_plan_id, embedded } = await req.json()
+    const { game_id, lines, return_url, season_pass_id, membership_plan_id, embedded, promo_code } = await req.json()
     const isSeason = !!season_pass_id
     const isMember = !!membership_plan_id
     let clubId: string
@@ -147,11 +147,24 @@ Deno.serve(async (req) => {
     const { data: settings } = await admin.from('club_settings').select('currency').eq('club_id', clubId).maybeSingle()
     currency = settings?.currency ?? 'usd'
 
-    // Platform fee: 2% by default, zero when HQ has waived it for this club.
+    // Promo code: checked and priced in the database, never trusted from the browser.
+    let discount = 0
+    let promoId = ''
+    if (promo_code && String(promo_code).trim()) {
+      const kind = isMember ? 'membership' : isSeason ? 'season' : 'tickets'
+      const target = isMember || isSeason ? items[0].id : game_id
+      const { data: q, error: qe } = await admin.rpc('promo_quote', { p_club: clubId, p_code: String(promo_code), p_user: user.id, p_kind: kind, p_target: target, p_subtotal: subtotal })
+      const r = Array.isArray(q) ? q[0] : q
+      if (qe || !r?.ok) throw new HttpError(400, r?.message ?? "That promo code isn't valid.")
+      discount = r.discount_cents
+      promoId = r.promo_id
+    }
+
+    // Platform fee: 2% by default, zero when HQ has waived it for this club. It is taken on what the buyer actually pays for the items.
     const waived = billing.fee_waived
-    const platformFee = waived ? 0 : Math.round((subtotal * billing.platform_fee_bps) / 10000)
+    const platformFee = waived ? 0 : Math.round(((isMember ? subtotal : subtotal - discount) * billing.platform_fee_bps) / 10000)
     const bookingFee = billing.fee_mode === 'pass_on' && !waived ? platformFee : 0
-    const total = subtotal + bookingFee
+    const total = subtotal - (isMember ? 0 : discount) + bookingFee
     if (total < 50) throw new HttpError(400, 'The minimum online payment is $0.50.')
 
     const origin = siteOrigin(return_url ?? '')
@@ -185,6 +198,18 @@ Deno.serve(async (req) => {
       body.set(`line_items[${i}][price_data][product_data][name]`, 'Booking fee')
       if (isMember) body.set(`line_items[${i}][price_data][recurring][interval]`, 'year')
     }
+    if (discount > 0) {
+      // One-time coupon on the club's own Stripe account. For memberships it covers the first year only.
+      const cb = new URLSearchParams({ amount_off: String(discount), currency, duration: 'once', name: `Promo ${String(promo_code).trim().toUpperCase()}`.slice(0, 40), max_redemptions: '1' })
+      const cr = await fetch('https://api.stripe.com/v1/coupons', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${stripeKey}`, 'Stripe-Account': billing.stripe_account_id, 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: cb,
+      })
+      const coupon = await cr.json()
+      if (!cr.ok) throw new HttpError(502, coupon?.error?.message ?? 'Could not apply the promo code.')
+      body.set('discounts[0][coupon]', coupon.id)
+    }
     if (isMember) {
       // Subscriptions take the platform fee as a percentage of every yearly invoice.
       if (platformFee > 0) body.set('subscription_data[application_fee_percent]', String(Math.round((platformFee / total) * 10000) / 100))
@@ -197,6 +222,8 @@ Deno.serve(async (req) => {
       ...(isMember ? { membership_plan_id: items[0].id, plan_name: items[0].name.slice(0, 200) } : isSeason ? { season_pass_id: items[0].id, pass_name: items[0].name.slice(0, 200) } : { game_id, lines: items.map((it) => `${it.id}:${it.qty}:${it.price}`).join('|') }),
       buyer_id: user.id,
       subtotal: String(subtotal),
+      discount: String(discount),
+      promo_code_id: promoId,
       booking_fee: String(bookingFee),
       platform_fee: String(platformFee),
       fee_mode: billing.fee_mode,

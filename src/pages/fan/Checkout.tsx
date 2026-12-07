@@ -1,5 +1,6 @@
 import { useAuth } from '../../lib/auth'
 import { useEffect, useState } from 'react'
+import { PromoBox, type PromoResult } from '../../components/PromoBox'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { callFn, supabase } from '../../lib/supabase'
 import { brandVars } from '../../lib/brand'
@@ -16,6 +17,7 @@ export function Checkout() {
   const [busy, setBusy] = useState(false)
   const embedded = useEmbeddedCheckout()
   const [error, setError] = useState<string | null>(null)
+  const [promo, setPromo] = useState<PromoResult | null>(null)
 
   const data = useAsync(async () => {
     if (!basket) return null
@@ -50,14 +52,15 @@ export function Checkout() {
   const tz = clubTz(club)
   const lines = basket.lines.map((l) => ({ ...l, product: products.find((p: any) => p.id === l.productId) })).filter((l) => l.product)
   const subtotal = lines.reduce((s, l) => s + l.qty * unitOf(l.product!.price_cents), 0)
-  const fee = bookingFeeCents(subtotal, club.booking_fee_bps ?? 0)
+  const disc = promo?.discount ?? 0
+  const fee = bookingFeeCents(subtotal - disc, club.booking_fee_bps ?? 0)
 
   async function pay() {
     setBusy(true)
     setError(null)
     track('begin_checkout', {
       currency: 'USD',
-      value: dollars(subtotal + fee),
+      value: dollars(subtotal - disc + fee),
       items: lines.map((l) => ({ item_id: l.productId, item_name: l.product!.name, item_category: 'Ticket', item_brand: club.name, item_variant: game.title, price: dollars(unitOf(l.product!.price_cents)), quantity: l.qty })),
     })
     try {
@@ -66,6 +69,7 @@ export function Checkout() {
           game_id: basket!.gameId,
           lines: basket!.lines.map((l) => ({ product_id: l.productId, qty: l.qty })),
           return_url: window.location.origin,
+          promo_code: promo?.code,
         },
         (sid) => `/checkout/success?session_id=${sid}`,
       )
@@ -95,6 +99,13 @@ export function Checkout() {
           {pct > 0 && (
             <li className="py-2 text-sm font-semibold text-green-700">Member discount applied: {pct}% off</li>
           )}
+          <li className="py-3"><PromoBox clubId={club.id} kind="tickets" target={basket.gameId} subtotal={subtotal} applied={promo} onApplied={setPromo} /></li>
+          {disc > 0 && (
+            <li className="flex justify-between py-2 text-sm font-semibold text-green-700">
+              <span>Promo {promo!.code}</span>
+              <span>−{formatMoney(disc)}</span>
+            </li>
+          )}
           {fee > 0 && (
             <li className="flex justify-between py-2 text-sm text-slate-600">
               <span>Booking fee ({(club.booking_fee_bps / 100).toFixed(0)}%)</span>
@@ -103,7 +114,7 @@ export function Checkout() {
           )}
           <li className="flex justify-between pt-3 text-lg font-extrabold">
             <span>Total</span>
-            <span>{formatMoney(subtotal + fee)}</span>
+            <span>{formatMoney(subtotal - disc + fee)}</span>
           </li>
         </ul>
       </div>
