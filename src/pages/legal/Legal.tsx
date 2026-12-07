@@ -5,7 +5,7 @@ const COMPANY = 'Matthew D Frappier LLC'
 const BRAND = 'Bandwagon Tickets'
 const SITE = 'bandwagontickets.com'
 const EMAIL = 'support@bandwagontickets.com'
-const UPDATED = 'December 3, 2026'
+const UPDATED = 'December 6, 2026'
 
 function Doc({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -152,8 +152,19 @@ export function Terms() {
 
       <S title="11. Ending your account">
         <p>
-          You can stop using Bandwagon at any time and ask us to close your account. We may suspend or end your access if you break these Terms or if
-          we must do so by law. Tickets and orders already completed stay governed by these Terms and the Refunds page.
+          You can delete your own account at any time: Fans from the Account page, and Club team members from Settings, under My account. Deleting
+          your account signs you out for good and cannot be undone. It stops any membership from renewing, and tickets you hold for upcoming events
+          stop working, so ask the Club for a refund first if you want one. We do not refund automatically when an account is deleted. A Club cannot be
+          left without an owner, so if you are a Club's only owner, add another owner before you delete your account.
+        </p>
+        <p className="mt-2">
+          Records of completed purchases are kept, without your account attached, because we and the Club need them for accounting, tax and dispute
+          purposes. If you ask us to erase your personal data when you delete your account, we will also remove your name, email address and contact
+          details as described in our <Link to="/privacy" className="font-semibold text-brand">Privacy Policy</Link>.
+        </p>
+        <p className="mt-2">
+          We may suspend or end your access if you break these Terms or if we must do so by law. Tickets and orders already completed stay governed
+          by these Terms and the Refunds page.
         </p>
       </S>
 
@@ -251,8 +262,12 @@ export function Privacy() {
       <S title="How long we keep it">
         <p>
           We keep account, order and ticket records for as long as your account is active and afterward as needed for tax, accounting, dispute and
-          legal purposes, typically up to seven years for financial records. Technical logs are kept for a much shorter time. You can ask us to delete
-          your account, and we will delete or de-identify what we are not required to keep.
+          legal purposes, typically up to seven years for financial records. Technical logs are kept for a much shorter time. When you delete your
+          account, your login and profile are removed right away and your purchase records stay, with your account no longer attached. If you also
+          ask us to erase your personal data, we remove your name and email address from those records and from the Clubs' contact lists we hold, and
+          we keep only what the law requires, such as the amount, date and tax details of a payment. We keep a short record that the request was made,
+          with no personal details in it. Stripe and your bank keep their own payment records under their own legal duties, and our other providers
+          delete data on their own schedules. Backups are overwritten on a regular cycle, usually within a few weeks.
         </p>
       </S>
 
@@ -265,8 +280,12 @@ export function Privacy() {
 
       <S title="Your choices and rights">
         <p>
-          You can update your name and email in Account settings. You can also email <Mail /> to ask us to access, correct, export or delete your
-          information, or to close your account. We may need to verify who you are first. Residents of states with privacy laws, including
+          You can update your name and email in Account settings. You can delete your account yourself from your account page (Fans) or from Settings,
+          under My account (Club team members), and tick the box to also request erasure of your personal data. That box is your request under the
+          GDPR and similar laws, and we act on it when you submit it. You can also email <Mail /> to ask us to access, correct, export or delete your
+          information, or to close your account. We may need to verify who you are first. If you are in the European Economic Area, the United
+          Kingdom or Switzerland, you may also have the right to object to or restrict our use of your data, to move it to another service, and to
+          complain to your local data protection authority. Residents of states with privacy laws, including
           California, may have additional rights, such as knowing what we collect and asking us not to sell or share their information. We do not
           sell or share personal information, so there is nothing to opt out of. We will not treat you differently for asking.
         </p>
