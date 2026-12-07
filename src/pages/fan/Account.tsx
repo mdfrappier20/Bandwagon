@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { MODE_HOME, MODE_LABEL, useAuth } from '../../lib/auth'
 import { ErrorNote, Field } from '../../components/ui'
+import DeleteAccount from '../../components/DeleteAccount'
 
 export default function Account() {
   const { user, availableModes, setMode, signOut, refresh } = useAuth()
@@ -68,6 +69,8 @@ export default function Account() {
       <button className="btn-outline w-full text-red-600" onClick={async () => { await signOut(); nav('/') }}>
         Sign out
       </button>
+
+      <DeleteAccount />
     </div>
   )
 }
