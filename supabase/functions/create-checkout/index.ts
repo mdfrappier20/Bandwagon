@@ -157,6 +157,9 @@ Deno.serve(async (req) => {
     const origin = siteOrigin(return_url ?? '')
     const body = new URLSearchParams()
     body.set('mode', isMember ? 'subscription' : 'payment')
+    // Cards (which include Apple Pay and Google Pay) and Link only. Buy-now-pay-later methods like Klarna cost clubs much more per sale.
+    body.set('payment_method_types[0]', 'card')
+    body.set('payment_method_types[1]', 'link')
     if (embedded) {
       // The payment form is shown inside Bandwagon's own page; the page moves on by itself when payment completes.
       body.set('ui_mode', 'embedded')
