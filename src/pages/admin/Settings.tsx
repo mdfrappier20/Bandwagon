@@ -17,14 +17,22 @@ const TABS: [Tab, string][] = [['details', 'Club details'], ['branding', 'Brandi
 
 // How many of a tab's fields are filled in, for the small "3/7" shown beside the tab name. Tabs that are lists (teams, tickets and so on) have none.
 function useProgress(clubId: string, refreshKey: string) {
-  const [p, setP] = useState<Partial<Record<Tab, [number, number]>>>({})
+  const [p, setP] = useState<Partial<Record<Tab, [number, number] | number>>>({})
   useEffect(() => {
     let live = true
     ;(async () => {
-      const [c, s, b] = await Promise.all([
+      const count = (table: string) => supabase.from(table).select('id', { count: 'exact', head: true }).eq('club_id', clubId)
+      const [c, s, b, teams, tickets, season, plans, promos, venues, sponsors] = await Promise.all([
         supabase.from('clubs').select('sport, logo_path, header_image_path').eq('id', clubId).maybeSingle(),
         supabase.from('club_settings').select('*').eq('club_id', clubId).maybeSingle(),
         supabase.from('club_billing').select('stripe_charges_enabled').eq('club_id', clubId).maybeSingle(),
+        count('club_teams'),
+        count('club_ticket_types'),
+        count('season_passes'),
+        count('membership_plans'),
+        count('promo_codes'),
+        count('club_venues'),
+        count('club_sponsors'),
       ])
       if (!live) return
       const filled = (o: any, keys: string[]) => keys.filter((k) => (typeof o?.[k] === 'string' ? o[k].trim() !== '' : !!o?.[k])).length
@@ -39,6 +47,13 @@ function useProgress(clubId: string, refreshKey: string) {
         social: [SOCIALS.filter((x) => (links[x.key] ?? '').trim() !== '').length, SOCIALS.length],
         integrations: [filled(set, adKeys), adKeys.length],
         payments: [(b.data as any)?.stripe_charges_enabled ? 1 : 0, 1],
+        teams: teams.count ?? 0,
+        tickets: tickets.count ?? 0,
+        season: season.count ?? 0,
+        memberships: plans.count ?? 0,
+        promos: promos.count ?? 0,
+        venues: venues.count ?? 0,
+        sponsors: sponsors.count ?? 0,
       })
     })()
     return () => {
@@ -69,9 +84,9 @@ export default function Settings() {
       className={`flex min-h-[44px] w-full items-center rounded-xl px-3 text-left text-sm font-semibold ${tab === k ? 'bg-ink text-white' : 'text-slate-600 hover:bg-slate-100'}`}
     >
       <span className="flex-1">{label}</span>
-      {progress[k] && (
-        <span className={`ml-2 text-[11px] font-medium ${tab === k ? 'text-white/70' : progress[k]![0] >= progress[k]![1] ? 'text-green-600' : 'text-slate-400'}`}>
-          {progress[k]![0]}/{progress[k]![1]}
+      {progress[k] !== undefined && (
+        <span className={`ml-2 text-[11px] font-medium ${tab === k ? 'text-white/70' : Array.isArray(progress[k]) && progress[k]![0] >= progress[k]![1] ? 'text-green-600' : 'text-slate-400'}`}>
+          {Array.isArray(progress[k]) ? `${progress[k]![0]}/${progress[k]![1]}` : progress[k]}
         </span>
       )}
     </button>
