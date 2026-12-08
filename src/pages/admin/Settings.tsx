@@ -15,12 +15,47 @@ import { Crest, Empty, ErrorNote, Field, Spinner, Toggle, useAsync } from '../..
 type Tab = 'details' | 'branding' | 'teams' | 'tickets' | 'season' | 'memberships' | 'promos' | 'venues' | 'sponsors' | 'social' | 'integrations' | 'payments' | 'admin' | 'account'
 const TABS: [Tab, string][] = [['details', 'Club details'], ['branding', 'Branding'], ['teams', 'Teams'], ['tickets', 'Ticket types'], ['season', 'Season tickets'], ['memberships', 'Memberships'], ['promos', 'Promo codes'], ['venues', 'Venues'], ['sponsors', 'Sponsors'], ['social', 'Social & feeds'], ['integrations', 'Integrations'], ['payments', 'Payments'], ['admin', 'Users'], ['account', 'My account']]
 
+// How many of a tab's fields are filled in, for the small "3/7" shown beside the tab name. Tabs that are lists (teams, tickets and so on) have none.
+function useProgress(clubId: string, refreshKey: string) {
+  const [p, setP] = useState<Partial<Record<Tab, [number, number]>>>({})
+  useEffect(() => {
+    let live = true
+    ;(async () => {
+      const [c, s, b] = await Promise.all([
+        supabase.from('clubs').select('sport, logo_path, header_image_path').eq('id', clubId).maybeSingle(),
+        supabase.from('club_settings').select('*').eq('club_id', clubId).maybeSingle(),
+        supabase.from('club_billing').select('stripe_charges_enabled').eq('club_id', clubId).maybeSingle(),
+      ])
+      if (!live) return
+      const filled = (o: any, keys: string[]) => keys.filter((k) => (typeof o?.[k] === 'string' ? o[k].trim() !== '' : !!o?.[k])).length
+      const club: any = c.data
+      const set: any = s.data
+      const detailKeys = ['description', 'address', 'contact_email', 'contact_phone', 'website_url', 'refund_policy']
+      const adKeys = ['ga4_measurement_id', 'google_ads_id', 'meta_pixel_id', 'tiktok_pixel_id', 'snap_pixel_id', 'openai_pixel_id']
+      const links = (set?.social_links ?? {}) as Record<string, string>
+      setP({
+        details: [filled(club, ['sport']) + filled(set, detailKeys), detailKeys.length + 1],
+        branding: [filled(club, ['logo_path', 'header_image_path']), 2],
+        social: [SOCIALS.filter((x) => (links[x.key] ?? '').trim() !== '').length, SOCIALS.length],
+        integrations: [filled(set, adKeys), adKeys.length],
+        payments: [(b.data as any)?.stripe_charges_enabled ? 1 : 0, 1],
+      })
+    })()
+    return () => {
+      live = false
+    }
+  }, [clubId, refreshKey])
+  return p
+}
+
 export default function Settings() {
+  const { activeClub } = useAuth()
   const [params, setParams] = useSearchParams()
   const [menu, setMenu] = useState(false)
   const raw = params.get('tab')
   const tab = ((raw === 'team' ? 'admin' : raw) as Tab) || 'details'
   const current = TABS.find(([k]) => k === tab)?.[1] ?? 'Settings'
+  const progress = useProgress(activeClub!.club_id, tab)
   const go = (k: Tab) => {
     setParams({ tab: k })
     setMenu(false)
@@ -33,7 +68,12 @@ export default function Settings() {
       onClick={() => go(k)}
       className={`flex min-h-[44px] w-full items-center rounded-xl px-3 text-left text-sm font-semibold ${tab === k ? 'bg-ink text-white' : 'text-slate-600 hover:bg-slate-100'}`}
     >
-      {label}
+      <span className="flex-1">{label}</span>
+      {progress[k] && (
+        <span className={`ml-2 text-[11px] font-medium ${tab === k ? 'text-white/70' : progress[k]![0] >= progress[k]![1] ? 'text-green-600' : 'text-slate-400'}`}>
+          {progress[k]![0]}/{progress[k]![1]}
+        </span>
+      )}
     </button>
   )
   return (
