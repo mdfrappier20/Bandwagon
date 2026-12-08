@@ -29,9 +29,12 @@ export function RequireMode({ mode, children }: { mode: Exclude<Mode, 'fan'>; ch
 /* ---------- Account menu with the area switcher ---------- */
 
 export function AccountMenu({ dark = true }: { dark?: boolean }) {
-  const { user, fullName, availableModes, mode, setMode, signOut } = useAuth()
+  const { user, fullName, availableModes, setMode, signOut } = useAuth()
   const [open, setOpen] = useState(false)
   const nav = useNavigate()
+  const { pathname } = useLocation()
+  // The area being shown comes from the page itself, not from what was remembered last time.
+  const mode: Mode = pathname.startsWith('/admin') ? 'admin' : pathname.startsWith('/scan') ? 'scan' : pathname.startsWith('/hq') ? 'hq' : 'fan'
   if (!user) {
     return (
       <Link to="/login" className="btn-accent min-h-[40px] px-3">

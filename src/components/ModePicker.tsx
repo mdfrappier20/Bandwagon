@@ -5,16 +5,23 @@ import { Modal } from './ui'
 
 /** The "where to?" popup shown after sign-in to anyone with more than one view. */
 export default function ModePicker() {
-  const { user, loading, availableModes, adminClubs, memberships, fullName, pickerOpen, openPicker, closePicker, setMode } = useAuth()
+  const { user, loading, availableModes, adminClubs, memberships, fullName, pickerOpen, openPicker, closePicker, setMode, mode } = useAuth()
   const loc = useLocation()
   const nav = useNavigate()
 
-  // Open on arrival at Home, once per browser session. Deep links (a bookmark to /admin, a ticket link) are left alone.
+  // On the first visit to Home in a browser session, go straight to the area the person works in: the one they used last, or otherwise
+  // club admin, then HQ, then scanning, then the fan view. Deep links (a bookmark to /admin, a ticket link) are left alone.
+  // The "where to?" popup only opens when asked for with ?switch=1.
   const forced = new URLSearchParams(loc.search).get('switch') === '1'
   useEffect(() => {
     if (loading || !user || availableModes.length < 2 || loc.pathname !== '/') return
-    if (forced || !pickerSeen()) openPicker()
-  }, [loading, user, availableModes.length, loc.pathname, forced, openPicker])
+    if (forced) return openPicker()
+    if (pickerSeen()) return
+    const target: Mode = mode && availableModes.includes(mode) ? mode : (['admin', 'hq', 'scan'] as Mode[]).find((m) => availableModes.includes(m)) ?? 'fan'
+    setMode(target)
+    closePicker()
+    if (target !== 'fan') nav(MODE_HOME[target], { replace: true })
+  }, [loading, user, availableModes, loc.pathname, forced, mode, openPicker, closePicker, setMode, nav])
 
   if (!user || availableModes.length < 2) return null
 
