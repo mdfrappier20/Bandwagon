@@ -211,6 +211,7 @@ export function AdminLayout() {
         <div className="mx-auto flex max-w-5xl gap-1 px-3 py-2">
           <NavLink to="/admin" end className={link}>Dashboard</NavLink>
           <NavLink to="/admin/games" className={link}>Games</NavLink>
+          <NavLink to="/admin/events" className={link}>Events</NavLink>
           <NavLink to="/admin/orders" className={link}>Orders</NavLink>
           <NavLink to="/admin/members" className={link}>Members</NavLink>
           <NavLink to="/admin/settings" className={link}>Settings</NavLink>

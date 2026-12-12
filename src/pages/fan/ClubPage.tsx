@@ -17,7 +17,7 @@ import { RichView, isBlankRich } from '../../components/RichText'
 import VenueDetails from '../../components/VenueDetails'
 import { Crest, Empty, ErrorNote, Matchup, Modal, Spinner, useAsync } from '../../components/ui'
 
-const TAB_ANCHORS: Record<string, string> = { tickets: 'games', season: 'season-tickets', memberships: 'memberships', venue: 'venue', watch: 'youtube' }
+const TAB_ANCHORS: Record<string, string> = { tickets: 'games', season: 'season-tickets', memberships: 'memberships', venue: 'venue', events: 'events', watch: 'youtube' }
 
 export default function ClubPage() {
   const { slug } = useParams()
@@ -36,7 +36,7 @@ export default function ClubPage() {
       .maybeSingle()
     if (error) throw error
     if (!c) return null
-    const [{ data: games }, f, passes, venues, sponsors, plans, mine] = await Promise.all([
+    const [{ data: games }, f, passes, venues, sponsors, plans, mine, evs] = await Promise.all([
       supabase
         .from('games')
         .select('id, slug, title, opponent, opponent_logo_path, venue, starts_at, status, competition, is_home, club_teams(logo_path)')
@@ -50,9 +50,10 @@ export default function ClubPage() {
       supabase.from('club_sponsors').select('id, name, logo_path, website_url').eq('club_id', c.id).order('sort_order').order('created_at'),
       supabase.from('membership_plans').select('id, name, price_cents, benefits_html, ticket_discount_percent, included_season_tickets').eq('club_id', c.id).eq('active', true).order('sort_order').order('created_at'),
       user ? supabase.from('memberships').select('id, plan_id, status, ends_at, cancel_at_period_end').eq('club_id', c.id).eq('user_id', user.id).in('status', ['active', 'past_due']) : Promise.resolve({ data: [] as any[] }),
+      supabase.from('club_events').select('*').eq('club_id', c.id).eq('published', true).order('starts_at'),
     ])
     setFollowing(!!f.data)
-    return { club: c, games: games ?? [], passes: passes.data ?? [], venues: venues.data ?? [], sponsors: sponsors.data ?? [], plans: plans.data ?? [], mine: mine.data ?? [] }
+    return { club: c, games: games ?? [], passes: passes.data ?? [], venues: venues.data ?? [], sponsors: sponsors.data ?? [], plans: plans.data ?? [], mine: mine.data ?? [], events: (evs.data ?? []).filter((e: any) => new Date(e.ends_at ?? new Date(new Date(e.starts_at).getTime() + 3 * 3600 * 1000)).getTime() >= Date.now()) }
   }, [slug, user?.id])
 
   const gaSettings = club.data?.club?.club_settings
@@ -76,7 +77,7 @@ export default function ClubPage() {
   if (club.error) return <div className="page"><ErrorNote error={club.error} /></div>
   if (!club.data) return <div className="page"><Empty title="Club not found" /></div>
 
-  const { club: c, games, passes, venues, sponsors, plans, mine } = club.data
+  const { club: c, games, passes, venues, sponsors, plans, mine, events } = club.data
   const isStaff = isPlatformAdmin || staff.some((m) => m.club_id === c.id)
   if (c.is_public === false && !isStaff) return <div className="page"><Empty title="This club isn't public right now">Check back soon.</Empty></div>
   const tz = clubTz(c)
@@ -88,6 +89,7 @@ export default function ClubPage() {
   const tabs: [string, string][] = [['tickets', 'Games']]
   if (passes.length > 0) tabs.push(['season', 'Season Tickets'])
   if (plans.length > 0) tabs.push(['memberships', 'Memberships'])
+  if (events.length > 0) tabs.push(['events', 'Events'])
   if (venues.length > 0) tabs.push(['venue', 'Venue'])
   if (settings?.youtube_channel_id) tabs.push(['watch', 'YouTube'])
   // Each tab has its own link, e.g. /club/my-club#venue. The older ?tab= links still work.
@@ -187,6 +189,7 @@ export default function ClubPage() {
 
       {tabs.length > 1 && <TabMenu tabs={tabs} tab={tab} clubName={c.name} />}
       {tab === 'memberships' && <MembershipsTab clubId={c.id} clubName={c.name} clubSlug={c.slug} tz={tz} onSale={!!settings?.memberships_on_sale} plans={plans} mine={mine} onChanged={club.reload} contactEmail={settings?.contact_email} website={website} />}
+      {tab === 'events' && <EventsTab events={events} tz={tz} />}
       {tab === 'venue' && <VenueTab venues={venues} />}
       {tab === 'season' && <SeasonTab clubId={c.id} clubName={c.name} clubSlug={c.slug} onSale={!!settings?.season_tickets_on_sale} passes={passes} contactEmail={settings?.contact_email} website={website} />}
       {tab === 'watch' && <WatchTab clubId={c.id} channelId={settings?.youtube_channel_id} youtubeUrl={links.youtube} />}
@@ -539,6 +542,52 @@ function VenueTab({ venues }: { venues: any[] }) {
       {venues.map((v) => (
         <VenueDetails key={v.id} venue={v} />
       ))}
+    </div>
+  )
+}
+
+function EventsTab({ events, tz }: { events: any[]; tz: string }) {
+  return (
+    <div className="page space-y-6">
+      {events.map((e) => {
+        const imgs = (e.image_paths ?? []).map((p: string) => publicImage(p)).filter(Boolean) as string[]
+        const sameDay = e.ends_at && fmtDate(e.ends_at, tz) === fmtDate(e.starts_at, tz)
+        const where = `${e.address ?? ''}`
+        return (
+          <section key={e.id} className="card min-w-0 space-y-3 overflow-hidden">
+            {imgs.length > 0 && (
+              <div className={`-mx-4 -mt-4 flex gap-1 overflow-x-auto ${imgs.length > 1 ? 'snap-x' : ''}`}>
+                {imgs.map((src, i) => (
+                  <img key={src} src={src} alt={i === 0 ? e.title : ''} loading="lazy" className={`max-h-72 shrink-0 snap-start object-cover ${imgs.length > 1 ? 'w-[85%]' : 'w-full'}`} />
+                ))}
+              </div>
+            )}
+            <div>
+              <span className="badge">{e.is_online ? 'Online event' : 'In person'}</span>
+              <h2 className="mt-2 text-xl font-extrabold">{e.title}</h2>
+              <p className="text-slate-600">
+                {fmtDate(e.starts_at, tz, { weekday: 'long' })} · {fmtTime(e.starts_at, tz)}
+                {e.ends_at && (sameDay ? ` – ${fmtTime(e.ends_at, tz)}` : ` – ${fmtDate(e.ends_at, tz, { weekday: 'long' })} ${fmtTime(e.ends_at, tz)}`)}
+              </p>
+              {!e.is_online && where && <p className="text-slate-600">{where}</p>}
+            </div>
+            {e.description && <p className="whitespace-pre-line text-[15px] text-slate-700">{e.description}</p>}
+            {!e.is_online && where && (
+              <a className="inline-block text-sm font-semibold text-brand underline" target="_blank" rel="noopener noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(where)}`}>
+                Get directions
+              </a>
+            )}
+            <div className="flex flex-col gap-2 sm:flex-row">
+              {e.is_online && e.online_url && (
+                <a className="btn-primary flex-1" href={e.online_url} target="_blank" rel="noopener noreferrer">Join online ↗</a>
+              )}
+              {e.signup_url && (
+                <a className={`${e.is_online && e.online_url ? 'btn-outline' : 'btn-primary'} flex-1`} href={e.signup_url} target="_blank" rel="noopener noreferrer">Sign up ↗</a>
+              )}
+            </div>
+          </section>
+        )
+      })}
     </div>
   )
 }
