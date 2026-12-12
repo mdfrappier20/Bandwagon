@@ -145,7 +145,6 @@ export default function Fixture() {
           {game.opponent ? (
             <div className="flex items-center gap-3">
               <Matchup teamPath={game.club_teams?.logo_path ?? club.logo_path} teamName={club.name} oppPath={game.opponent_logo_path} oppName={game.opponent} isHome={game.is_home} size={52} />
-              <p className="font-semibold opacity-90">{club.name}</p>
             </div>
           ) : (
             <div className="flex items-center gap-3">
