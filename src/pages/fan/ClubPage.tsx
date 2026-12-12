@@ -555,7 +555,6 @@ function EventsTab({ events, tz }: { events: any[]; tz: string }) {
         const where = `${e.address ?? ''}`
         return (
           <section key={e.id} className="card min-w-0 space-y-3 overflow-hidden">
-            {imgs.length > 0 && <EventGallery images={imgs} title={e.title} />}
             <div>
               <span className="badge">{e.is_online ? 'Online event' : 'In person'}</span>
               <h2 className="mt-2 text-xl font-extrabold">{e.title}</h2>
@@ -579,6 +578,7 @@ function EventsTab({ events, tz }: { events: any[]; tz: string }) {
                 <a className={`${e.is_online && e.online_url ? 'btn-outline' : 'btn-primary'} flex-1`} href={e.signup_url} target="_blank" rel="noopener noreferrer">Sign up ↗</a>
               )}
             </div>
+            {imgs.length > 0 && <EventGallery images={imgs} title={e.title} />}
           </section>
         )
       })}
@@ -593,9 +593,9 @@ function EventGallery({ images, title }: { images: string[]; title: string }) {
   const n = images.length
   const go = (d: number) => setI((v) => (v + d + n) % n)
   return (
-    <div className="-mx-4 -mt-4">
+    <div className="overflow-hidden rounded-xl border border-slate-200">
       <div
-        className="relative aspect-[16/9] w-full overflow-hidden bg-slate-100"
+        className="relative flex w-full items-center justify-center bg-slate-100"
         onTouchStart={(e) => setX0(e.touches[0].clientX)}
         onTouchEnd={(e) => {
           if (x0 !== null && n > 1) {
@@ -605,7 +605,7 @@ function EventGallery({ images, title }: { images: string[]; title: string }) {
           setX0(null)
         }}
       >
-        <img src={images[i]} alt={i === 0 ? title : `${title}, photo ${i + 1}`} className="h-full w-full object-cover" />
+        <img src={images[i]} alt={i === 0 ? title : `${title}, photo ${i + 1}`} className="max-h-[28rem] w-full object-contain" />
         {n > 1 && (
           <>
             <button type="button" aria-label="Previous photo" onClick={() => go(-1)} className="absolute left-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-xl text-white">‹</button>
