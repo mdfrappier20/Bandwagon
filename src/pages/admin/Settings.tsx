@@ -9,11 +9,12 @@ import { FACILITIES } from '../../lib/venue'
 import { RichEditor } from '../../components/RichText'
 import SportSelect from '../../components/SportSelect'
 import PromoCodes from './PromoCodes'
+import ClubLinks from './ClubLinks'
 import DeleteAccount from '../../components/DeleteAccount'
 import { Crest, Empty, ErrorNote, Field, Spinner, Toggle, useAsync } from '../../components/ui'
 
-type Tab = 'details' | 'branding' | 'teams' | 'tickets' | 'season' | 'memberships' | 'promos' | 'venues' | 'sponsors' | 'social' | 'integrations' | 'payments' | 'admin' | 'account'
-const TABS: [Tab, string][] = [['details', 'Club details'], ['branding', 'Branding'], ['teams', 'Teams'], ['tickets', 'Ticket types'], ['season', 'Season tickets'], ['memberships', 'Memberships'], ['promos', 'Promo codes'], ['venues', 'Venues'], ['sponsors', 'Sponsors'], ['social', 'Social & feeds'], ['integrations', 'Integrations'], ['payments', 'Payments'], ['admin', 'Users'], ['account', 'My account']]
+type Tab = 'details' | 'branding' | 'teams' | 'tickets' | 'season' | 'memberships' | 'promos' | 'venues' | 'sponsors' | 'links' | 'social' | 'integrations' | 'payments' | 'admin' | 'account'
+const TABS: [Tab, string][] = [['details', 'Club details'], ['branding', 'Branding'], ['teams', 'Teams'], ['tickets', 'Ticket types'], ['season', 'Season tickets'], ['memberships', 'Memberships'], ['promos', 'Promo codes'], ['venues', 'Venues'], ['sponsors', 'Sponsors'], ['links', 'Links'], ['social', 'Social & feeds'], ['integrations', 'Integrations'], ['payments', 'Payments'], ['admin', 'Users'], ['account', 'My account']]
 
 // How many of a tab's fields are filled in, for the small "3/7" shown beside the tab name. Tabs that are lists (teams, tickets and so on) have none.
 function useProgress(clubId: string, refreshKey: string) {
@@ -22,7 +23,7 @@ function useProgress(clubId: string, refreshKey: string) {
     let live = true
     ;(async () => {
       const count = (table: string) => supabase.from(table).select('id', { count: 'exact', head: true }).eq('club_id', clubId)
-      const [c, s, b, teams, tickets, season, plans, promos, venues, sponsors] = await Promise.all([
+      const [c, s, b, teams, tickets, season, plans, promos, venues, sponsors, clubLinks] = await Promise.all([
         supabase.from('clubs').select('sport, logo_path, header_image_path').eq('id', clubId).maybeSingle(),
         supabase.from('club_settings').select('*').eq('club_id', clubId).maybeSingle(),
         supabase.from('club_billing').select('stripe_charges_enabled').eq('club_id', clubId).maybeSingle(),
@@ -33,6 +34,7 @@ function useProgress(clubId: string, refreshKey: string) {
         count('promo_codes'),
         count('club_venues'),
         count('club_sponsors'),
+        count('club_links'),
       ])
       if (!live) return
       const filled = (o: any, keys: string[]) => keys.filter((k) => (typeof o?.[k] === 'string' ? o[k].trim() !== '' : !!o?.[k])).length
@@ -54,6 +56,7 @@ function useProgress(clubId: string, refreshKey: string) {
         promos: promos.count ?? 0,
         venues: venues.count ?? 0,
         sponsors: sponsors.count ?? 0,
+        links: clubLinks.count ?? 0,
       })
     })()
     return () => {
@@ -138,6 +141,7 @@ export default function Settings() {
           {tab === 'promos' && <PromoCodes />}
           {tab === 'venues' && <Venues />}
           {tab === 'sponsors' && <Sponsors />}
+          {tab === 'links' && <ClubLinks />}
           {tab === 'social' && <SocialTab />}
           {tab === 'integrations' && <Integrations />}
           {tab === 'payments' && <Payments />}
