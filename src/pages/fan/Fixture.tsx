@@ -51,9 +51,14 @@ export default function Fixture() {
       .order('sort_order')
       .order('price_cents', { ascending: false })
     // The venue chosen for this game, with everything the club has set up for it.
-    const { data: venue } = game.venue
-      ? await supabase.from('club_venues').select('id, name, address, facilities, rules_html').eq('club_id', game.clubs.id).eq('name', game.venue).limit(1).maybeSingle()
-      : { data: null }
+    // Matched by name, ignoring case, apostrophes and punctuation, so small differences in how it was typed don't hide the details.
+    const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+    let venue: any = null
+    if (game.venue) {
+      const { data: all } = await supabase.from('club_venues').select('id, name, address, facilities, rules_html').eq('club_id', game.clubs.id)
+      const want = norm(game.venue)
+      venue = (all ?? []).find((v: any) => norm(v.name) === want) ?? null
+    }
     return { game, products: products ?? [], venue }
   }, [id, clubSlug])
 
