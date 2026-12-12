@@ -555,13 +555,7 @@ function EventsTab({ events, tz }: { events: any[]; tz: string }) {
         const where = `${e.address ?? ''}`
         return (
           <section key={e.id} className="card min-w-0 space-y-3 overflow-hidden">
-            {imgs.length > 0 && (
-              <div className={`-mx-4 -mt-4 flex gap-1 overflow-x-auto ${imgs.length > 1 ? 'snap-x' : ''}`}>
-                {imgs.map((src, i) => (
-                  <img key={src} src={src} alt={i === 0 ? e.title : ''} loading="lazy" className={`max-h-72 shrink-0 snap-start object-cover ${imgs.length > 1 ? 'w-[85%]' : 'w-full'}`} />
-                ))}
-              </div>
-            )}
+            {imgs.length > 0 && <EventGallery images={imgs} title={e.title} />}
             <div>
               <span className="badge">{e.is_online ? 'Online event' : 'In person'}</span>
               <h2 className="mt-2 text-xl font-extrabold">{e.title}</h2>
@@ -588,6 +582,47 @@ function EventsTab({ events, tz }: { events: any[]; tz: string }) {
           </section>
         )
       })}
+    </div>
+  )
+}
+
+// One large image at a time, with arrows, swipe and thumbnails when there are several.
+function EventGallery({ images, title }: { images: string[]; title: string }) {
+  const [i, setI] = useState(0)
+  const [x0, setX0] = useState<number | null>(null)
+  const n = images.length
+  const go = (d: number) => setI((v) => (v + d + n) % n)
+  return (
+    <div className="-mx-4 -mt-4">
+      <div
+        className="relative aspect-[16/9] w-full overflow-hidden bg-slate-100"
+        onTouchStart={(e) => setX0(e.touches[0].clientX)}
+        onTouchEnd={(e) => {
+          if (x0 !== null && n > 1) {
+            const dx = e.changedTouches[0].clientX - x0
+            if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1)
+          }
+          setX0(null)
+        }}
+      >
+        <img src={images[i]} alt={i === 0 ? title : `${title}, photo ${i + 1}`} className="h-full w-full object-cover" />
+        {n > 1 && (
+          <>
+            <button type="button" aria-label="Previous photo" onClick={() => go(-1)} className="absolute left-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-xl text-white">‹</button>
+            <button type="button" aria-label="Next photo" onClick={() => go(1)} className="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-xl text-white">›</button>
+            <span className="absolute bottom-2 right-2 rounded-full bg-black/60 px-2 py-0.5 text-xs font-semibold text-white">{i + 1} / {n}</span>
+          </>
+        )}
+      </div>
+      {n > 1 && (
+        <div className="flex gap-1.5 overflow-x-auto bg-slate-50 px-3 py-2">
+          {images.map((src, k) => (
+            <button key={src} type="button" aria-label={`Show photo ${k + 1}`} onClick={() => setI(k)} className={`h-14 w-20 shrink-0 overflow-hidden rounded-md border-2 ${k === i ? 'border-brand' : 'border-transparent opacity-70'}`}>
+              <img src={src} alt="" loading="lazy" className="h-full w-full object-cover" />
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
