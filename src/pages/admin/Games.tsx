@@ -195,7 +195,7 @@ export function GameEdit() {
   const [otherVenue, setOtherVenue] = useState(false)
 
   const [tz, setTz] = useState(DEFAULT_TZ)
-  const [f, setF] = useState({ team_id: '', title: '', opponent: '', competition: '', is_home: true, venue: '', starts: '', description: '', status: 'draft' })
+  const [f, setF] = useState({ team_id: '', title: '', opponent: '', competition: '', is_home: true, venue: '', stream_url: '', starts: '', description: '', status: 'draft' })
   const [products, setProducts] = useState<ProductRow[]>([])
   const [loading, setLoading] = useState(!isNew)
   const [error, setError] = useState<string | null>(null)
@@ -227,6 +227,7 @@ export function GameEdit() {
           competition: g.data.competition ?? '',
           is_home: g.data.is_home,
           venue: g.data.venue ?? '',
+          stream_url: g.data.stream_url ?? '',
           starts: utcToLocalInput(g.data.starts_at, zone),
           description: g.data.description ?? '',
           status: g.data.status,
@@ -269,9 +270,21 @@ export function GameEdit() {
         return setError(err.message)
       }
     }
+    let stream_url: string | null = null
+    if (f.stream_url.trim()) {
+      try {
+        const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(f.stream_url.trim()) ? f.stream_url.trim() : `https://${f.stream_url.trim()}`)
+        if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error()
+        u.protocol = 'https:'
+        stream_url = u.toString()
+      } catch {
+        return setError("That streaming link doesn't look right. Paste the full web address, like https://youtube.com/live/...")
+      }
+    }
     const row = {
       club_id: clubId,
       team_id: f.team_id || null,
+      stream_url,
       opponent_logo_path,
       title,
       opponent: f.opponent || null,
@@ -383,6 +396,9 @@ export function GameEdit() {
             </Field>
           )}
         </div>
+        <Field label="Streaming link (optional)" hint="Where fans can watch this game online, such as a YouTube, Twitch or Facebook link. Fans see it on the game page.">
+          <input className="input" type="url" inputMode="url" placeholder="https://youtube.com/live/..." value={f.stream_url} onChange={(e) => set('stream_url', e.target.value)} />
+        </Field>
         <Field label="Description">
           <textarea className="input min-h-[96px] py-2" value={f.description} onChange={(e) => set('description', e.target.value)} />
         </Field>

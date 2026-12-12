@@ -9,7 +9,22 @@ import { dollars, track, useClubAnalytics } from '../../lib/analytics'
 import { AD_COLS, hasAds } from '../../lib/ads'
 import { useSeo } from '../../lib/seo'
 import { gameMeta } from '../../lib/seoPages'
+import VenueDetails from '../../components/VenueDetails'
 import { Crest, Empty, ErrorNote, Matchup, Spinner, useAsync } from '../../components/ui'
+
+const safeStream = (u: string) => (/^https:\/\/[^\s]+$/i.test(u) ? u : null)
+function streamLabel(u: string) {
+  try {
+    const h = new URL(u).hostname.replace(/^www\./, '')
+    if (/youtube\.com|youtu\.be/.test(h)) return 'Watch on YouTube'
+    if (/twitch\.tv/.test(h)) return 'Watch on Twitch'
+    if (/facebook\.com|fb\.watch/.test(h)) return 'Watch on Facebook'
+    if (/vimeo\.com/.test(h)) return 'Watch on Vimeo'
+  } catch {
+    /* fall through */
+  }
+  return 'Watch the stream'
+}
 
 export default function Fixture() {
   const { clubSlug, id } = useParams()
@@ -35,7 +50,11 @@ export default function Fixture() {
       .eq('active', true)
       .order('sort_order')
       .order('price_cents', { ascending: false })
-    return { game, products: products ?? [] }
+    // The venue chosen for this game, with everything the club has set up for it.
+    const { data: venue } = game.venue
+      ? await supabase.from('club_venues').select('id, name, address, facilities, rules_html').eq('club_id', game.clubs.id).eq('name', game.venue).limit(1).maybeSingle()
+      : { data: null }
+    return { game, products: products ?? [], venue }
   }, [id, clubSlug])
 
   const gaSettings = data.data?.game?.clubs?.club_settings
@@ -83,7 +102,7 @@ export default function Fixture() {
   if (data.error) return <div className="page"><ErrorNote error={data.error} /></div>
   if (!data.data) return <div className="page"><Empty title="Game not found" /></div>
 
-  const { game, products } = data.data
+  const { game, products, venue } = data.data
   const club = game.clubs
   if (club?.is_public === false && !isPlatformAdmin && !staff.some((m) => m.club_id === club.id)) return <div className="page"><Empty title="This club isn't public right now">Check back soon.</Empty></div>
   const tz = clubTz(club)
@@ -166,6 +185,18 @@ export default function Fixture() {
             )}
           </div>
         ))}
+
+        {game.stream_url && safeStream(game.stream_url) && (
+          <section className="card space-y-2">
+            <h2 className="text-lg font-extrabold">Watch online</h2>
+            <p className="text-sm text-slate-600">Can't make it? You can stream this game.</p>
+            <a className="btn-outline w-full" href={safeStream(game.stream_url)!} target="_blank" rel="noopener noreferrer">
+              {streamLabel(game.stream_url)} ↗
+            </a>
+          </section>
+        )}
+
+        {venue && <VenueDetails venue={venue} />}
       </div>
 
       {count > 0 && (
