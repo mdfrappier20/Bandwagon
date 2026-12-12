@@ -169,6 +169,8 @@ export default function Fixture() {
           </details>
         )}
 
+        <h2 className="text-lg font-extrabold">Ticket Options</h2>
+
         {!onSale && <Empty title={game.status === 'cancelled' ? 'This game was cancelled' : 'Ticket sales are closed'} />}
 
         {onSale && products.length === 0 && <Empty title="Tickets aren't on sale yet" />}
