@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase, publicImage } from '../../lib/supabase'
 import { brandVars } from '../../lib/brand'
 import { clubTz, writeBasket } from '../../lib/club'
@@ -203,6 +203,10 @@ export default function Fixture() {
         )}
 
         {venue && <VenueDetails venue={venue} />}
+
+        <Link to={`/club/${club.slug}`} className="btn-outline w-full">
+          ← Back to {club.name}
+        </Link>
       </div>
 
       {count > 0 && (
