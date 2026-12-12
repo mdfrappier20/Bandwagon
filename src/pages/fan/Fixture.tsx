@@ -192,10 +192,9 @@ export default function Fixture() {
         ))}
 
         {game.stream_url && safeStream(game.stream_url) && (
-          <section className="card space-y-2">
-            <h2 className="text-lg font-extrabold">Watch online</h2>
-            <p className="text-sm text-slate-600">Can't make it? You can stream this game.</p>
-            <a className="btn-outline w-full" href={safeStream(game.stream_url)!} target="_blank" rel="noopener noreferrer">
+          <section className="space-y-2 pt-2">
+            <h2 className="text-lg font-extrabold">Watch the Game Live</h2>
+            <a className="btn-primary w-full" href={safeStream(game.stream_url)!} target="_blank" rel="noopener noreferrer">
               {streamLabel(game.stream_url)} ↗
             </a>
           </section>
