@@ -51,7 +51,8 @@ Deno.serve(async (req) => {
     const stripeKey = Deno.env.get('STRIPE_SECRET_KEY')
     if (!stripeKey) throw new HttpError(503, 'Payments are not switched on yet.')
 
-    const { game_id, lines, return_url, season_pass_id, membership_plan_id, embedded, promo_code } = await req.json()
+    const { game_id, lines, return_url, season_pass_id, membership_plan_id, embedded, promo_code, donation_club_id, donation_cents } = await req.json()
+    const isDonation = !!donation_club_id
     const isSeason = !!season_pass_id
     const isMember = !!membership_plan_id
     let clubId: string
@@ -60,7 +61,19 @@ Deno.serve(async (req) => {
     const items: { id: string; name: string; qty: number; price: number }[] = []
     let currency = 'usd'
 
-    if (isMember) {
+    if (isDonation) {
+      const { data: club } = await admin.from('clubs').select('id, name, status').eq('id', donation_club_id).maybeSingle()
+      if (!club || club.status !== 'active') throw new HttpError(400, "This club isn't available.")
+      const { data: cs } = await admin.from('club_settings').select('donations_on, donation_min_cents').eq('club_id', club.id).maybeSingle()
+      if (!cs?.donations_on) throw new HttpError(400, "This club isn't accepting donations right now.")
+      const amt = Math.round(Number(donation_cents))
+      if (!Number.isFinite(amt) || amt < (cs.donation_min_cents ?? 500)) throw new HttpError(400, `The smallest donation is $${((cs.donation_min_cents ?? 500) / 100).toFixed(2)}.`)
+      if (amt > 1_000_000) throw new HttpError(400, 'For gifts over $10,000, please contact the club directly.')
+      clubId = club.id
+      label = club.name
+      subtotal = amt
+      items.push({ id: club.id, name: 'Donation', qty: 1, price: amt })
+    } else if (isMember) {
       const { data: plan } = await admin
         .from('membership_plans')
         .select('id, club_id, name, price_cents, active, clubs(name, status)')
@@ -150,7 +163,7 @@ Deno.serve(async (req) => {
     // Promo code: checked and priced in the database, never trusted from the browser.
     let discount = 0
     let promoId = ''
-    if (promo_code && String(promo_code).trim()) {
+    if (!isDonation && promo_code && String(promo_code).trim()) {
       const kind = isMember ? 'membership' : isSeason ? 'season' : 'tickets'
       const target = isMember || isSeason ? items[0].id : game_id
       const { data: q, error: qe } = await admin.rpc('promo_quote', { p_club: clubId, p_code: String(promo_code), p_user: user.id, p_kind: kind, p_target: target, p_subtotal: subtotal })
@@ -163,7 +176,7 @@ Deno.serve(async (req) => {
     // Platform fee: 2% by default, zero when HQ has waived it for this club. It is taken on what the buyer actually pays for the items.
     const waived = billing.fee_waived
     const platformFee = waived ? 0 : Math.round(((isMember ? subtotal : subtotal - discount) * billing.platform_fee_bps) / 10000)
-    const bookingFee = billing.fee_mode === 'pass_on' && !waived ? platformFee : 0
+    const bookingFee = billing.fee_mode === 'pass_on' && !waived && !isDonation ? platformFee : 0
     const total = subtotal - (isMember ? 0 : discount) + bookingFee
     if (total < 50) throw new HttpError(400, 'The minimum online payment is $0.50.')
 
@@ -178,8 +191,8 @@ Deno.serve(async (req) => {
       body.set('ui_mode', 'embedded')
       body.set('redirect_on_completion', 'never')
     } else {
-      body.set('success_url', isMember ? `${origin}/checkout/success?kind=membership&plan=${items[0].id}&session_id={CHECKOUT_SESSION_ID}` : `${origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}`)
-      body.set('cancel_url', isSeason || isMember ? `${origin}/` : `${origin}/checkout`)
+      body.set('success_url', isMember ? `${origin}/checkout/success?kind=membership&plan=${items[0].id}&session_id={CHECKOUT_SESSION_ID}` : `${origin}/checkout/success${isDonation ? '?kind=donation&' : '?'}session_id={CHECKOUT_SESSION_ID}`)
+      body.set('cancel_url', isSeason || isMember || isDonation ? `${origin}/` : `${origin}/checkout`)
     }
     if (user.email) body.set('customer_email', user.email)
     body.set('client_reference_id', user.id)
@@ -218,8 +231,8 @@ Deno.serve(async (req) => {
     if (!isMember) body.set('payment_intent_data[statement_descriptor_suffix]', 'BANDWAGON')
     const meta: Record<string, string> = {
       club_id: clubId,
-      kind: isMember ? 'membership' : isSeason ? 'season_pass' : 'tickets',
-      ...(isMember ? { membership_plan_id: items[0].id, plan_name: items[0].name.slice(0, 200) } : isSeason ? { season_pass_id: items[0].id, pass_name: items[0].name.slice(0, 200) } : { game_id, lines: items.map((it) => `${it.id}:${it.qty}:${it.price}`).join('|') }),
+      kind: isDonation ? 'donation' : isMember ? 'membership' : isSeason ? 'season_pass' : 'tickets',
+      ...(isDonation ? {} : isMember ? { membership_plan_id: items[0].id, plan_name: items[0].name.slice(0, 200) } : isSeason ? { season_pass_id: items[0].id, pass_name: items[0].name.slice(0, 200) } : { game_id, lines: items.map((it) => `${it.id}:${it.qty}:${it.price}`).join('|') }),
       buyer_id: user.id,
       subtotal: String(subtotal),
       discount: String(discount),

@@ -134,6 +134,7 @@ export function CheckoutSuccess() {
   const [params] = useSearchParams()
   const sessionId = params.get('session_id')
   const planId = params.get('kind') === 'membership' ? params.get('plan') : null
+  const isDonation = params.get('kind') === 'donation'
   const { user } = useAuth()
   const [order, setOrder] = useState<any>(null)
   const [waited, setWaited] = useState(false)
@@ -188,6 +189,28 @@ export function CheckoutSuccess() {
     )
   }
 
+  if (isDonation) {
+    return (
+      <div className="page max-w-lg space-y-4 text-center">
+        {order ? (
+          <>
+            <img src="/logo-mark.png" alt="" className="mx-auto h-16 w-16" />
+            <h1 className="h1">Thank you!</h1>
+            <p className="text-slate-600">Your donation is confirmed. Reference #{order.order_number}.</p>
+            <Link to="/" className="btn-primary w-full py-3">Back to Bandwagon</Link>
+          </>
+        ) : waited ? (
+          <>
+            <h1 className="h1">Payment received</h1>
+            <p className="text-slate-600">Thank you. Your donation is still being recorded, which can take a minute.</p>
+          </>
+        ) : (
+          <Spinner label="Confirming your donation…" />
+        )}
+      </div>
+    )
+  }
+
   return (
     <div className="page max-w-lg space-y-4 text-center">
       {order ? (
@@ -223,7 +246,7 @@ async function reportPurchase(orderId: string | null | undefined) {
     const club: any = (o as any).clubs
     const cs = Array.isArray(club?.club_settings) ? club.club_settings[0] : club?.club_settings
     const gaId = cs?.ga4_measurement_id
-    const category: Record<string, string> = { ticket: 'Ticket', season_pass: 'Season ticket', membership: 'Membership' }
+    const category: Record<string, string> = { ticket: 'Ticket', season_pass: 'Season ticket', membership: 'Membership', donation: 'Donation' }
     trackPurchaseOnce(gaId, String(o.order_number ?? o.id), {
       currency: String(o.currency ?? 'usd').toUpperCase(),
       value: dollars(o.total_cents),

@@ -10,11 +10,12 @@ import { RichEditor } from '../../components/RichText'
 import SportSelect from '../../components/SportSelect'
 import PromoCodes from './PromoCodes'
 import ClubLinks from './ClubLinks'
+import Donations from './Donations'
 import DeleteAccount from '../../components/DeleteAccount'
 import { Crest, Empty, ErrorNote, Field, Spinner, Toggle, useAsync } from '../../components/ui'
 
-type Tab = 'details' | 'branding' | 'teams' | 'tickets' | 'season' | 'memberships' | 'promos' | 'venues' | 'sponsors' | 'links' | 'social' | 'integrations' | 'payments' | 'admin' | 'account'
-const TABS: [Tab, string][] = [['details', 'Club details'], ['branding', 'Branding'], ['teams', 'Teams'], ['tickets', 'Ticket types'], ['season', 'Season tickets'], ['memberships', 'Memberships'], ['promos', 'Promo codes'], ['venues', 'Venues'], ['sponsors', 'Sponsors'], ['links', 'Links'], ['social', 'Social & feeds'], ['integrations', 'Integrations'], ['payments', 'Payments'], ['admin', 'Users'], ['account', 'My account']]
+type Tab = 'details' | 'branding' | 'teams' | 'tickets' | 'season' | 'memberships' | 'promos' | 'donations' | 'venues' | 'sponsors' | 'links' | 'social' | 'integrations' | 'payments' | 'admin' | 'account'
+const TABS: [Tab, string][] = [['details', 'Club details'], ['branding', 'Branding'], ['teams', 'Teams'], ['tickets', 'Ticket types'], ['season', 'Season tickets'], ['memberships', 'Memberships'], ['promos', 'Promo codes'], ['donations', 'Donations'], ['venues', 'Venues'], ['sponsors', 'Sponsors'], ['links', 'Links'], ['social', 'Social & feeds'], ['integrations', 'Integrations'], ['payments', 'Payments'], ['admin', 'Users'], ['account', 'My account']]
 
 // How many of a tab's fields are filled in, for the small "3/7" shown beside the tab name. Tabs that are lists (teams, tickets and so on) have none.
 function useProgress(clubId: string, refreshKey: string) {
@@ -139,6 +140,7 @@ export default function Settings() {
           {tab === 'season' && <SeasonTickets />}
           {tab === 'memberships' && <Memberships />}
           {tab === 'promos' && <PromoCodes />}
+          {tab === 'donations' && <Donations />}
           {tab === 'venues' && <Venues />}
           {tab === 'sponsors' && <Sponsors />}
           {tab === 'links' && <ClubLinks />}

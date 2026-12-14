@@ -149,6 +149,26 @@ Deno.serve(async (req) => {
       const m = s.metadata ?? {}
       if (s.mode === 'subscription' && m.kind === 'membership') {
         if (s.payment_status === 'paid' && s.subscription) await syncMembership(event.account, s.subscription, s.invoice, s.customer_details?.email ?? s.customer_email, Number(s.total_details?.amount_discount ?? 0))
+      } else if (s.payment_status === 'paid' && m.kind === 'donation' && m.club_id && m.buyer_id) {
+        const { data: profile } = await admin.from('profiles').select('full_name, email').eq('id', m.buyer_id).maybeSingle()
+        const { error } = await admin.rpc('fulfill_donation', {
+          p: {
+            club_id: m.club_id,
+            buyer_id: m.buyer_id,
+            buyer_email: s.customer_details?.email ?? s.customer_email ?? profile?.email ?? null,
+            buyer_name: profile?.full_name ?? null,
+            provider: 'stripe',
+            provider_payment_id: s.payment_intent,
+            provider_session_id: s.id,
+            currency: s.currency,
+            subtotal_cents: Number(m.subtotal),
+            platform_fee_cents: Number(m.platform_fee),
+            fee_mode: m.fee_mode,
+            fee_waived: m.fee_waived === 'true',
+            fee_bps: Number(m.fee_bps),
+          },
+        })
+        if (error) throw new Error(`fulfill_donation failed: ${error.message}`)
       } else if (s.payment_status === 'paid' && m.kind === 'season_pass' && m.club_id && m.season_pass_id && m.buyer_id) {
         const { data: profile } = await admin.from('profiles').select('full_name, email').eq('id', m.buyer_id).maybeSingle()
         const { data: orderId, error } = await admin.rpc('fulfill_season_pass', {

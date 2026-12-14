@@ -17,7 +17,7 @@ import { RichView, isBlankRich } from '../../components/RichText'
 import VenueDetails from '../../components/VenueDetails'
 import { Crest, Empty, ErrorNote, Matchup, Modal, Spinner, useAsync } from '../../components/ui'
 
-const TAB_ANCHORS: Record<string, string> = { tickets: 'games', season: 'season-tickets', memberships: 'memberships', venue: 'venue', events: 'events', links: 'links', watch: 'youtube' }
+const TAB_ANCHORS: Record<string, string> = { tickets: 'games', season: 'season-tickets', memberships: 'memberships', venue: 'venue', events: 'events', links: 'links', donate: 'donate', watch: 'youtube' }
 
 export default function ClubPage() {
   const { slug } = useParams()
@@ -30,7 +30,7 @@ export default function ClubPage() {
   const club = useAsync(async () => {
     const { data: c, error } = await supabase
       .from('clubs')
-      .select(`*, club_settings(timezone, description, contact_email, website_url, address, refund_policy, social_links, youtube_channel_id, season_tickets_on_sale, memberships_on_sale, ga4_measurement_id, ${AD_COLS})`)
+      .select(`*, club_settings(timezone, description, contact_email, website_url, address, refund_policy, social_links, youtube_channel_id, season_tickets_on_sale, memberships_on_sale, donations_on, donation_heading, donation_message, donation_note, donation_presets, donation_min_cents, ga4_measurement_id, ${AD_COLS})`)
       .eq('slug', slug)
       .eq('status', 'active')
       .maybeSingle()
@@ -94,6 +94,7 @@ export default function ClubPage() {
   if (venues.length > 0) tabs.push(['venue', 'Venue'])
   if (settings?.youtube_channel_id) tabs.push(['watch', 'YouTube'])
   if (extraLinks.length > 0) tabs.push(['links', 'Links'])
+  if (settings?.donations_on) tabs.push(['donate', 'Donate'])
   // Each tab has its own link, e.g. /club/my-club#venue. The older ?tab= links still work.
   const fromHash = Object.keys(TAB_ANCHORS).find((k) => TAB_ANCHORS[k] === hash.replace(/^#/, '').toLowerCase())
   const wanted = fromHash ?? params.get('tab') ?? 'tickets'
@@ -193,6 +194,7 @@ export default function ClubPage() {
       {tab === 'memberships' && <MembershipsTab clubId={c.id} clubName={c.name} clubSlug={c.slug} tz={tz} onSale={!!settings?.memberships_on_sale} plans={plans} mine={mine} onChanged={club.reload} contactEmail={settings?.contact_email} website={website} />}
       {tab === 'events' && <EventsTab events={events} tz={tz} />}
       {tab === 'links' && <LinksTab links={extraLinks} />}
+      {tab === 'donate' && <DonateTab clubId={c.id} clubName={c.name} clubSlug={c.slug} settings={settings} />}
       {tab === 'venue' && <VenueTab venues={venues} />}
       {tab === 'season' && <SeasonTab clubId={c.id} clubName={c.name} clubSlug={c.slug} onSale={!!settings?.season_tickets_on_sale} passes={passes} contactEmail={settings?.contact_email} website={website} />}
       {tab === 'watch' && <WatchTab clubId={c.id} channelId={settings?.youtube_channel_id} youtubeUrl={links.youtube} />}
@@ -356,6 +358,67 @@ function WatchTab({ clubId, channelId, youtubeUrl }: { clubId: string; channelId
           />
         )}
       </Modal>
+    </div>
+  )
+}
+
+function DonateTab({ clubId, clubName, clubSlug, settings }: { clubId: string; clubName: string; clubSlug: string; settings: any }) {
+  const { user } = useAuth()
+  const nav = useNavigate()
+  const embedded = useEmbeddedCheckout()
+  const presets: number[] = settings?.donation_presets?.length ? settings.donation_presets : [2500, 5000, 10000]
+  const min: number = settings?.donation_min_cents ?? 500
+  const [picked, setPicked] = useState<number | null>(presets[Math.min(1, presets.length - 1)] ?? null)
+  const [custom, setCustom] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const customCents = custom.trim() === '' ? null : Math.round(parseFloat(custom.replace(/[^0-9.]/g, '')) * 100)
+  const cents = customCents !== null ? customCents : picked
+
+  async function give() {
+    setError(null)
+    if (!user) return nav(`/login?next=${encodeURIComponent(`/club/${clubSlug}#donate`)}`)
+    if (!cents || !Number.isFinite(cents) || cents < min) return setError(`The smallest donation is ${formatMoney(min)}.`)
+    if (cents > 1_000_000) return setError('For gifts over $10,000, please contact the club directly.')
+    setBusy(true)
+    try {
+      track('begin_checkout', { currency: 'USD', value: dollars(cents), items: [{ item_id: clubId, item_name: 'Donation', item_category: 'Donation', item_brand: clubName, price: dollars(cents), quantity: 1 }] })
+      await embedded.start({ donation_club_id: clubId, donation_cents: cents, return_url: window.location.origin }, (sid) => `/checkout/success?kind=donation&session_id=${sid}`)
+    } catch (e: any) {
+      setError(e.message)
+    }
+    setBusy(false)
+  }
+
+  return (
+    <div className="page max-w-xl space-y-4">
+      {embedded.screen}
+      <h2 className="h2">{settings?.donation_heading || 'Support the club'}</h2>
+      {settings?.donation_message && <p className="whitespace-pre-line text-slate-700">{settings.donation_message}</p>}
+      <div className="card space-y-4">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {presets.map((c) => (
+            <button key={c} type="button" className={picked === c && custom.trim() === '' ? 'btn-primary' : 'btn-outline'} onClick={() => { setPicked(c); setCustom('') }}>
+              {formatMoney(c)}
+            </button>
+          ))}
+        </div>
+        <label className="block">
+          <span className="mb-1 block text-sm font-semibold">Or enter your own amount</span>
+          <div className="flex items-center gap-2">
+            <span className="text-lg font-bold text-slate-500">$</span>
+            <input className="input" inputMode="decimal" placeholder="Other amount" value={custom} onChange={(e) => setCustom(e.target.value)} />
+          </div>
+        </label>
+        <ErrorNote error={error} />
+        <button className="btn-primary w-full py-3 text-base" onClick={give} disabled={busy}>
+          {busy ? 'Opening checkout…' : cents && cents >= min ? `Donate ${formatMoney(cents)}` : 'Donate'}
+        </button>
+        {!user && <p className="text-center text-xs text-slate-500">You'll be asked to sign in first.</p>}
+        <p className="text-center text-xs text-slate-500">Payment is handled by Stripe. Your card details never touch Bandwagon.</p>
+      </div>
+      {settings?.donation_note && <p className="whitespace-pre-line text-xs text-slate-500">{settings.donation_note}</p>}
     </div>
   )
 }
