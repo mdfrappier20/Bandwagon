@@ -16,6 +16,19 @@ async function sendMembershipEmail(orderId: string) {
   }
 }
 
+// Receipt to the donor and a heads-up to the club. Never blocks or fails the donation itself.
+async function sendDonationEmail(orderId: string) {
+  try {
+    await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/send-donation-email`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ order_id: orderId }),
+    })
+  } catch (e) {
+    console.error('donation email request failed', e)
+  }
+}
+
 async function sendTicketEmail(orderId: string) {
   try {
     await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/send-ticket-email`, {
@@ -151,7 +164,7 @@ Deno.serve(async (req) => {
         if (s.payment_status === 'paid' && s.subscription) await syncMembership(event.account, s.subscription, s.invoice, s.customer_details?.email ?? s.customer_email, Number(s.total_details?.amount_discount ?? 0))
       } else if (s.payment_status === 'paid' && m.kind === 'donation' && m.club_id && m.buyer_id) {
         const { data: profile } = await admin.from('profiles').select('full_name, email').eq('id', m.buyer_id).maybeSingle()
-        const { error } = await admin.rpc('fulfill_donation', {
+        const { data: donationId, error } = await admin.rpc('fulfill_donation', {
           p: {
             club_id: m.club_id,
             buyer_id: m.buyer_id,
@@ -169,6 +182,7 @@ Deno.serve(async (req) => {
           },
         })
         if (error) throw new Error(`fulfill_donation failed: ${error.message}`)
+        if (donationId) await sendDonationEmail(donationId)
       } else if (s.payment_status === 'paid' && m.kind === 'season_pass' && m.club_id && m.season_pass_id && m.buyer_id) {
         const { data: profile } = await admin.from('profiles').select('full_name, email').eq('id', m.buyer_id).maybeSingle()
         const { data: orderId, error } = await admin.rpc('fulfill_season_pass', {
