@@ -265,6 +265,15 @@ Deno.serve(async (req) => {
       res = await send()
       session = await res.json()
     }
+    if (!res.ok && String(session?.error?.message ?? '').includes('allowed_payment_method_types')) {
+      // Newer Stripe API versions renamed the card-and-Link-only setting.
+      body.delete('payment_method_types[0]')
+      body.delete('payment_method_types[1]')
+      body.set('allowed_payment_method_types[0]', 'card')
+      body.set('allowed_payment_method_types[1]', 'link')
+      res = await send()
+      session = await res.json()
+    }
     let uiMode = 'embedded'
     if (!res.ok && embedded && String(session?.error?.message ?? '').includes('ui_mode')) {
       // Newer Stripe API versions call the embedded page something else.
