@@ -257,28 +257,25 @@ Deno.serve(async (req) => {
       },
       body,
     })
+    // Stripe reports one outdated setting at a time, so adjust and retry a few times. A sale is never blocked over cosmetic settings.
+    let uiMode = 'embedded'
     let res = await send()
     let session = await res.json()
-    if (!res.ok && String(session?.error?.message ?? '').includes('statement_descriptor')) {
-      // Never block a sale over the statement text: retry without it.
-      body.delete('payment_intent_data[statement_descriptor_suffix]')
-      res = await send()
-      session = await res.json()
-    }
-    if (!res.ok && String(session?.error?.message ?? '').includes('allowed_payment_method_types')) {
-      // Newer Stripe API versions renamed the card-and-Link-only setting.
-      body.delete('payment_method_types[0]')
-      body.delete('payment_method_types[1]')
-      body.set('allowed_payment_method_types[0]', 'card')
-      body.set('allowed_payment_method_types[1]', 'link')
-      res = await send()
-      session = await res.json()
-    }
-    let uiMode = 'embedded'
-    if (!res.ok && embedded && String(session?.error?.message ?? '').includes('ui_mode')) {
-      // Newer Stripe API versions call the embedded page something else.
-      uiMode = 'embedded_page'
-      body.set('ui_mode', uiMode)
+    for (let attempt = 0; attempt < 4 && !res.ok; attempt++) {
+      const msg = String(session?.error?.message ?? '')
+      if (msg.includes('statement_descriptor')) {
+        body.delete('payment_intent_data[statement_descriptor_suffix]')
+      } else if (msg.includes('allowed_payment_method_types')) {
+        // Newer Stripe API versions renamed the card-and-Link-only setting.
+        body.delete('payment_method_types[0]')
+        body.delete('payment_method_types[1]')
+        body.set('allowed_payment_method_types[0]', 'card')
+        body.set('allowed_payment_method_types[1]', 'link')
+      } else if (embedded && msg.includes('ui_mode') && uiMode === 'embedded') {
+        // Newer Stripe API versions call the embedded page something else.
+        uiMode = 'embedded_page'
+        body.set('ui_mode', uiMode)
+      } else break
       res = await send()
       session = await res.json()
     }
