@@ -21,7 +21,7 @@ export interface Meta {
 export const PAGES: Record<string, { title: string; description: string }> = {
   '/': {
     title: 'Bandwagon Tickets: Low-Cost Ticketing for Semi-Pro Clubs',
-    description: 'Sell tickets, season passes and memberships for your semi-pro soccer, basketball, baseball or hockey club. Flat 2% per ticket, no setup or monthly fees.',
+    description: 'Sell tickets, season passes and memberships for your semi-pro soccer, basketball, baseball or hockey club. Flat 3% per ticket, no setup or monthly fees.',
   },
   '/explore': {
     title: 'Find Clubs and Upcoming Games | Bandwagon Tickets',

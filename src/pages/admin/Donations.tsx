@@ -102,7 +102,7 @@ export default function Donations() {
         {msg && <p className="text-sm font-semibold text-emerald-700">{msg}</p>}
         <button className="btn-primary" onClick={() => save()}>Save donation settings</button>
       </div>
-      <p className="text-xs text-slate-500">Bandwagon's 2% fee comes out of each donation, so donors pay exactly the amount they choose. Donations need a signed-in account and use your connected Stripe account.</p>
+      <p className="text-xs text-slate-500">Bandwagon's 3% fee comes out of each donation, so donors pay exactly the amount they choose. Donations need a signed-in account and use your connected Stripe account.</p>
     </div>
   )
 }

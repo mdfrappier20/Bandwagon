@@ -49,7 +49,7 @@ export default function CreateClub() {
       if (header) patch.header_image_path = await uploadClubImage(club.id, header, 'header')
       if (Object.keys(patch).length) await supabase.from('clubs').update(patch).eq('id', club.id)
 
-      // The club's own choice: absorb the 2% platform fee, or pass it on to fans as a booking fee.
+      // The club's own choice: absorb the 3% platform fee, or pass it on to fans as a booking fee.
       const b = await supabase.from('club_billing').update({ fee_mode: f.feeMode }).eq('club_id', club.id)
       if (b.error) throw b.error
       await supabase.from('club_settings').update({ timezone: f.timezone, address: f.address || null }).eq('club_id', club.id)
@@ -122,11 +122,11 @@ export default function CreateClub() {
       </section>
 
       <section className="card space-y-3">
-        <h2 className="h2">Bandwagon's 2% fee</h2>
-        <p className="text-sm text-slate-500">Bandwagon charges a flat 2% on ticket sales (card processing fees are separate). Who pays it?</p>
+        <h2 className="h2">Bandwagon's 3% fee</h2>
+        <p className="text-sm text-slate-500">Bandwagon charges a flat 3% on ticket sales (card processing fees are separate). Who pays it?</p>
         {([
-          ['absorb', 'Absorb the 2% fee', 'Fans pay $10.00 for a $10 ticket. You receive $9.80.'],
-          ['pass_on', 'Pass it on to fans as a booking fee', 'Fans pay $10.20 ($10.00 + $0.20 booking fee). You receive the full $10.00.'],
+          ['absorb', 'Absorb the 3% fee', 'Fans pay $10.00 for a $10 ticket. You receive $9.70.'],
+          ['pass_on', 'Pass it on to fans as a booking fee', 'Fans pay $10.30 ($10.00 + $0.30 booking fee). You receive the full $10.00.'],
         ] as const).map(([v, title, ex]) => (
           <label key={v} className={`flex cursor-pointer gap-3 rounded-xl border p-3 ${f.feeMode === v ? 'border-brand bg-brand/5' : 'border-slate-200'}`}>
             <input type="radio" name="feeMode" className="mt-1 h-5 w-5" checked={f.feeMode === v} onChange={() => set('feeMode', v)} />

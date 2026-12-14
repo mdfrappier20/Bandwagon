@@ -60,7 +60,7 @@ Key rules enforced in the database:
 
 ## Fees
 
-Bandwagon's fee is 2% of ticket face value by default (per-club override in HQ). Each club chooses at setup whether to **absorb** it or **pass it on** as a booking fee. HQ can waive it for any club. Box-office and complimentary orders carry no fee. Stripe's own processing fee is separate.
+Bandwagon's fee is 3% of ticket face value by default (per-club override in HQ). Each club chooses at setup whether to **absorb** it or **pass it on** as a booking fee. HQ can waive it for any club. Box-office and complimentary orders carry no fee. Stripe's own processing fee is separate.
 
 ## Not built yet
 

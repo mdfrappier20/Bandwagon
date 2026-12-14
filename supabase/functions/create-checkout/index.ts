@@ -173,7 +173,7 @@ Deno.serve(async (req) => {
       promoId = r.promo_id
     }
 
-    // Platform fee: 2% by default, zero when HQ has waived it for this club. It is taken on what the buyer actually pays for the items.
+    // Platform fee: 3% by default, zero when HQ has waived it for this club. It is taken on what the buyer actually pays for the items.
     const waived = billing.fee_waived
     const platformFee = waived ? 0 : Math.round(((isMember ? subtotal : subtotal - discount) * billing.platform_fee_bps) / 10000)
     const bookingFee = billing.fee_mode === 'pass_on' && !waived && !isDonation ? platformFee : 0

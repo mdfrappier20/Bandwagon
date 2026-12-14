@@ -5,7 +5,7 @@ const COMPANY = 'Matthew D Frappier LLC'
 const BRAND = 'Bandwagon Tickets'
 const SITE = 'bandwagontickets.com'
 const EMAIL = 'support@bandwagontickets.com'
-const UPDATED = 'December 6, 2026'
+const UPDATED = 'December 14, 2026'
 
 function Doc({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -90,7 +90,7 @@ export function Terms() {
             'You are responsible for your events: the accuracy of what you publish, your pricing, the safety of attendees, required permits and insurance, youth-safeguarding rules that apply to you, and compliance with all laws.',
             'You are responsible for any sales tax, admissions tax or other taxes that apply to your ticket sales, and for your own accounting and reporting.',
             'Payments go to your Club\'s own Stripe account. You must complete Stripe\'s onboarding and accept Stripe\'s Connected Account Agreement and terms. Stripe may hold, limit or close an account under its own rules, and we are not responsible for Stripe\'s decisions.',
-            'Fees: Bandwagon charges a platform fee of 2% of ticket sales unless we have agreed otherwise in writing. Stripe also charges its own processing fees. You choose whether the Club absorbs our fee or passes it to Fans as a booking fee, and Fans see any booking fee before they pay. We may change our fees with advance notice, and the change will not affect sales that have already been made.',
+            'Fees: Bandwagon charges a platform fee of 3% of ticket sales unless we have agreed otherwise in writing. Stripe also charges its own processing fees. You choose whether the Club absorbs our fee or passes it to Fans as a booking fee, and Fans see any booking fee before they pay. We may change our fees with advance notice, and the change will not affect sales that have already been made.',
             'You are responsible for refunds, chargebacks and disputes on your events, including the cost of any refunds you issue and any Stripe dispute fees. If an event is cancelled, you must make Fans whole under our Refunds and cancellations page.',
             'You decide who may scan tickets. Keep your admin access limited to people you trust, and remove people who should no longer have it.',
             'Fan information you receive through Bandwagon (such as names, emails and order details) may be used only to run your events, serve your customers and as allowed by law. Do not sell it or use it to send unrelated or unlawful messages.',

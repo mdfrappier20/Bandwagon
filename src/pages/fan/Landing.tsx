@@ -226,7 +226,7 @@ export default function Landing() {
               Big-league ticketing for clubs <span className="text-accent">on the rise.</span>
             </h1>
             <p className="mt-5 max-w-xl text-lg leading-relaxed text-white/80">
-              Sell tickets, season passes and memberships, move fans through the gate, and give your supporters a home online. You pay a flat 2% per ticket, and the rest of every sale stays with your club.
+              Sell tickets, season passes and memberships, move fans through the gate, and give your supporters a home online. You pay a flat 3% per ticket, and the rest of every sale stays with your club.
             </p>
             <div className="mt-8 grid grid-cols-1 gap-3 sm:max-w-md sm:grid-cols-2">
               <Link to="/signup?next=/create-club" className="btn-accent min-h-[52px] text-base">Start selling free</Link>
@@ -270,7 +270,7 @@ export default function Landing() {
             {[
               ['$0', 'to get started'],
               ['$0', 'per month'],
-              ['2%', 'per ticket sold'],
+              ['3%', 'per ticket sold'],
             ].map(([big, small]) => (
               <div key={small} className="rounded-2xl border border-slate-200 bg-white px-5 py-6 text-center shadow-sm">
                 <p className="text-4xl font-extrabold tracking-tight text-brand">{big}</p>
@@ -318,7 +318,7 @@ export default function Landing() {
         <Glow className="-left-24 top-1/2 h-80 w-80 -translate-y-1/2 opacity-40" color="radial-gradient(circle, rgba(245,158,11,0.5), transparent 70%)" />
         <div className="relative mx-auto grid max-w-5xl grid-cols-1 items-center gap-10 md:grid-cols-[auto_1fr]">
           <div className="text-center md:text-left">
-            <p className="text-8xl font-extrabold leading-none tracking-tighter text-accent sm:text-9xl">2%</p>
+            <p className="text-8xl font-extrabold leading-none tracking-tighter text-accent sm:text-9xl">3%</p>
             <p className="mt-3 text-sm font-bold uppercase tracking-wider text-white/70">Flat, per ticket sold</p>
           </div>
           <div>
