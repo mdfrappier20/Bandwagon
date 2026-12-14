@@ -14,6 +14,10 @@ export default function Donations() {
   const [note, setNote] = useState('')
   const [presets, setPresets] = useState(['25', '50', '100'])
   const [min, setMin] = useState('5')
+  const [checkOn, setCheckOn] = useState(false)
+  const [payee, setPayee] = useState('')
+  const [checkAddress, setCheckAddress] = useState('')
+  const [checkNote, setCheckNote] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [stats, setStats] = useState<{ count: number; total: number } | null>(null)
@@ -21,7 +25,7 @@ export default function Donations() {
   useEffect(() => {
     ;(async () => {
       const [s, o] = await Promise.all([
-        supabase.from('club_settings').select('donations_on, donation_heading, donation_message, donation_note, donation_presets, donation_min_cents').eq('club_id', clubId).maybeSingle(),
+        supabase.from('club_settings').select('donations_on, donation_heading, donation_message, donation_note, donation_presets, donation_min_cents, donation_check_on, donation_check_payee, donation_check_address, donation_check_note').eq('club_id', clubId).maybeSingle(),
         supabase.from('order_items').select('unit_price_cents, orders!inner(status, refunded_cents)').eq('club_id', clubId).eq('item_type', 'donation').eq('orders.status', 'paid'),
       ])
       if (s.error) return setError(s.error.message)
@@ -32,6 +36,10 @@ export default function Donations() {
       setNote(d?.donation_note ?? '')
       if (d?.donation_presets?.length) setPresets(d.donation_presets.map((c: number) => centsToDollars(c)))
       setMin(centsToDollars(d?.donation_min_cents ?? 500))
+      setCheckOn(!!d?.donation_check_on)
+      setPayee(d?.donation_check_payee ?? '')
+      setCheckAddress(d?.donation_check_address ?? '')
+      setCheckNote(d?.donation_check_note ?? '')
       const rows: any[] = o.data ?? []
       setStats({ count: rows.length, total: rows.reduce((t, r) => t + r.unit_price_cents - (r.orders?.refunded_cents ?? 0), 0) })
       setLoaded(true)
@@ -42,6 +50,7 @@ export default function Donations() {
     setError(null)
     const minC = dollarsToCents(min)
     if (!(minC >= 50 && minC <= 1_000_000)) return setError('The smallest donation must be between $0.50 and $10,000.')
+    if (checkOn && (!payee.trim() || !checkAddress.trim())) return setError('To offer pay by check, enter who the check is made out to and the mailing address.')
     const pre = presets.map((p) => dollarsToCents(p)).filter((c) => c >= minC && c <= 1_000_000)
     if (pre.length === 0) return setError('Add at least one suggested amount that is at least the smallest donation.')
     const { error } = await supabase
@@ -53,6 +62,10 @@ export default function Donations() {
         donation_note: note.trim() || null,
         donation_presets: [...new Set(pre)].sort((a, b) => a - b).slice(0, 4),
         donation_min_cents: minC,
+        donation_check_on: checkOn,
+        donation_check_payee: payee.trim() || null,
+        donation_check_address: checkAddress.trim() || null,
+        donation_check_note: checkNote.trim() || null,
       })
       .eq('club_id', clubId)
     if (error) return setError(error.message)
@@ -98,6 +111,29 @@ export default function Donations() {
         <Field label="Tax note (optional)" hint="For example, your nonprofit status and EIN. Only claim tax-deductible status if it applies to your club; Bandwagon doesn't issue tax receipts.">
           <textarea className="input min-h-[80px]" maxLength={600} value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
+        <div className="space-y-3 border-t border-slate-200 pt-4">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p className="font-bold">Also offer pay by check</p>
+              <p className="text-sm text-slate-500">Fans see the address to mail a check to. The club receives the full amount, with no Bandwagon or card fees.</p>
+            </div>
+            <Toggle checked={checkOn} onChange={setCheckOn} label="Offer pay by check" />
+          </div>
+          {checkOn && (
+            <>
+              <Field label="Make checks payable to" hint="The name of your organization exactly as your bank knows it.">
+                <input className="input" maxLength={120} value={payee} onChange={(e) => setPayee(e.target.value)} placeholder="Your organization name" />
+              </Field>
+              <Field label="Mailing address" hint="Where fans should send the check.">
+                <textarea className="input min-h-[90px]" maxLength={400} value={checkAddress} onChange={(e) => setCheckAddress(e.target.value)} placeholder={'Attn: Donations\n123 Main St\nSpringfield, MO 65801'} />
+              </Field>
+              <Field label="Extra instructions (optional)" hint="For example, “Write Donation in the memo line.”">
+                <textarea className="input min-h-[70px]" maxLength={400} value={checkNote} onChange={(e) => setCheckNote(e.target.value)} />
+              </Field>
+              <p className="text-xs text-slate-500">Checks are handled by your club directly. They don't appear in Orders.</p>
+            </>
+          )}
+        </div>
         <ErrorNote error={error} />
         {msg && <p className="text-sm font-semibold text-emerald-700">{msg}</p>}
         <button className="btn-primary" onClick={() => save()}>Save donation settings</button>

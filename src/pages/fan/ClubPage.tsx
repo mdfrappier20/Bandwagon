@@ -36,7 +36,7 @@ export default function ClubPage() {
   const club = useAsync(async () => {
     const { data: c, error } = await supabase
       .from('clubs')
-      .select(`*, club_settings(timezone, description, contact_email, website_url, address, refund_policy, social_links, youtube_channel_id, season_tickets_on_sale, memberships_on_sale, donations_on, donation_heading, donation_message, donation_note, donation_presets, donation_min_cents, ga4_measurement_id, ${AD_COLS})`)
+      .select(`*, club_settings(timezone, description, contact_email, website_url, address, refund_policy, social_links, youtube_channel_id, season_tickets_on_sale, memberships_on_sale, donations_on, donation_heading, donation_message, donation_note, donation_presets, donation_min_cents, donation_check_on, donation_check_payee, donation_check_address, donation_check_note, ga4_measurement_id, ${AD_COLS})`)
       .eq('slug', slug)
       .eq('status', 'active')
       .maybeSingle()
@@ -432,6 +432,8 @@ function DonateTab({ clubId, clubName, clubSlug, settings }: { clubId: string; c
   const [custom, setCustom] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const checkOffered = !!settings?.donation_check_on && !!settings?.donation_check_payee && !!settings?.donation_check_address
+  const [how, setHow] = useState<'online' | 'check'>('online')
 
   const customCents = custom.trim() === '' ? null : Math.round(parseFloat(custom.replace(/[^0-9.]/g, '')) * 100)
   const cents = customCents !== null ? customCents : picked
@@ -456,6 +458,32 @@ function DonateTab({ clubId, clubName, clubSlug, settings }: { clubId: string; c
       {embedded.screen}
       <h2 className="h2">{settings?.donation_heading || 'Support the club'}</h2>
       {settings?.donation_message && <p className="whitespace-pre-line text-slate-700">{settings.donation_message}</p>}
+      {checkOffered && (
+        <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="How would you like to give?">
+          <button type="button" role="tab" aria-selected={how === 'online'} className={how === 'online' ? 'btn-primary' : 'btn-outline'} onClick={() => setHow('online')}>Give online</button>
+          <button type="button" role="tab" aria-selected={how === 'check'} className={how === 'check' ? 'btn-primary' : 'btn-outline'} onClick={() => setHow('check')}>Pay by check</button>
+        </div>
+      )}
+      {how === 'check' && checkOffered ? (
+        <div className="card space-y-3">
+          <h3 className="font-bold">Send a check</h3>
+          <p className="text-sm text-slate-600">Checks go straight to the club, so 100% of your gift is received.</p>
+          <div className="rounded-xl bg-slate-50 p-3 text-sm">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Make your check payable to</p>
+            <p className="mt-0.5 font-bold">{settings.donation_check_payee}</p>
+            <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Mail it to</p>
+            <p className="mt-0.5 whitespace-pre-line font-semibold">{settings.donation_check_address}</p>
+          </div>
+          {settings.donation_check_note && <p className="whitespace-pre-line text-sm text-slate-600">{settings.donation_check_note}</p>}
+          <button
+            type="button"
+            className="btn-outline w-full"
+            onClick={() => navigator.clipboard?.writeText(`${settings.donation_check_payee}\n${settings.donation_check_address}`).catch(() => undefined)}
+          >
+            Copy name and address
+          </button>
+        </div>
+      ) : (
       <div className="card space-y-4">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {presets.map((c) => (
@@ -478,6 +506,7 @@ function DonateTab({ clubId, clubName, clubSlug, settings }: { clubId: string; c
         {!user && <p className="text-center text-xs text-slate-500">You'll be asked to sign in first.</p>}
         <p className="text-center text-xs text-slate-500">Payment is handled by Stripe. Your card details never touch Bandwagon.</p>
       </div>
+      )}
       {settings?.donation_note && <p className="whitespace-pre-line text-xs text-slate-500">{settings.donation_note}</p>}
     </div>
   )
