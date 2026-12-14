@@ -43,3 +43,18 @@ export function safeWebsite(input?: string | null): string | null {
   }
 }
 
+
+type SocialSet = Record<string, string> | null | undefined
+const hasAny = (o: SocialSet) => !!o && Object.values(o).some((v) => typeof v === 'string' && v.trim() !== '')
+
+/**
+ * Which social links a fan sees. A team's own links win when it has any. If only one set exists in total
+ * (the club's or a single team's), everyone sees it. Otherwise the club's links are the default.
+ */
+export function effectiveSocials(club: SocialSet, teams: { id: string; social_links: SocialSet }[], teamId: string | null): Record<string, string> {
+  const sets = [club, ...teams.map((t) => t.social_links)].filter(hasAny) as Record<string, string>[]
+  if (sets.length === 1) return sets[0]
+  const team = teams.find((t) => t.id === teamId)
+  if (team && hasAny(team.social_links)) return team.social_links as Record<string, string>
+  return hasAny(club) ? (club as Record<string, string>) : {}
+}

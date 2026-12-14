@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { callFn, supabase, publicImage } from '../../lib/supabase'
-import { SOCIALS, safeWebsite } from '../../lib/social'
+import { SOCIALS, effectiveSocials, safeWebsite } from '../../lib/social'
 import { brandVars } from '../../lib/brand'
 import { clubTz } from '../../lib/club'
 import { fmtDate, fmtMonth, fmtTime, formatMoney } from '../../lib/format'
@@ -26,6 +26,12 @@ export default function ClubPage() {
   const [following, setFollowing] = useState<boolean | null>(null)
   const [params] = useSearchParams()
   const { hash } = useLocation()
+  // The chosen team is remembered for this browser tab, so it survives switching tabs and coming back from a game.
+  const [teamId, setTeamIdState] = useState<string | null>(() => params.get('team') ?? sessionStorage.getItem(`team:${slug}`))
+  const setTeamId = (id: string | null) => {
+    setTeamIdState(id)
+    try { id ? sessionStorage.setItem(`team:${slug}`, id) : sessionStorage.removeItem(`team:${slug}`) } catch { /* private mode */ }
+  }
 
   const club = useAsync(async () => {
     const { data: c, error } = await supabase
@@ -36,10 +42,10 @@ export default function ClubPage() {
       .maybeSingle()
     if (error) throw error
     if (!c) return null
-    const [{ data: games }, f, passes, venues, sponsors, plans, mine, evs, lks] = await Promise.all([
+    const [{ data: games }, f, passes, venues, sponsors, plans, mine, evs, lks, tms] = await Promise.all([
       supabase
         .from('games')
-        .select('id, slug, title, opponent, opponent_logo_path, venue, starts_at, status, competition, is_home, club_teams(logo_path)')
+        .select('id, slug, title, opponent, opponent_logo_path, venue, starts_at, status, competition, is_home, team_id, club_teams(logo_path)')
         .eq('club_id', c.id)
         .neq('status', 'draft')
         .gte('starts_at', new Date(Date.now() - 6 * 3600 * 1000).toISOString())
@@ -52,9 +58,10 @@ export default function ClubPage() {
       user ? supabase.from('memberships').select('id, plan_id, status, ends_at, cancel_at_period_end').eq('club_id', c.id).eq('user_id', user.id).in('status', ['active', 'past_due']) : Promise.resolve({ data: [] as any[] }),
       supabase.from('club_events').select('*').eq('club_id', c.id).eq('published', true).order('starts_at'),
       supabase.from('club_links').select('id, title, url, description').eq('club_id', c.id).order('sort_order').order('created_at'),
+      supabase.from('club_teams').select('id, name, logo_path, social_links').eq('club_id', c.id).eq('active', true).order('sort_order').order('name'),
     ])
     setFollowing(!!f.data)
-    return { club: c, games: games ?? [], passes: passes.data ?? [], venues: venues.data ?? [], sponsors: sponsors.data ?? [], plans: plans.data ?? [], mine: mine.data ?? [], links: lks.data ?? [], events: (evs.data ?? []).filter((e: any) => new Date(e.ends_at ?? new Date(new Date(e.starts_at).getTime() + 3 * 3600 * 1000)).getTime() >= Date.now()) }
+    return { club: c, teams: tms.data ?? [], games: games ?? [], passes: passes.data ?? [], venues: venues.data ?? [], sponsors: sponsors.data ?? [], plans: plans.data ?? [], mine: mine.data ?? [], links: lks.data ?? [], events: (evs.data ?? []).filter((e: any) => new Date(e.ends_at ?? new Date(new Date(e.starts_at).getTime() + 3 * 3600 * 1000)).getTime() >= Date.now()) }
   }, [slug, user?.id])
 
   const gaSettings = club.data?.club?.club_settings
@@ -78,14 +85,18 @@ export default function ClubPage() {
   if (club.error) return <div className="page"><ErrorNote error={club.error} /></div>
   if (!club.data) return <div className="page"><Empty title="Club not found" /></div>
 
-  const { club: c, games, passes, venues, sponsors, plans, mine, events, links: extraLinks } = club.data
+  const { club: c, teams, games: allGames, passes, venues, sponsors, plans, mine, events, links: extraLinks } = club.data
   const isStaff = isPlatformAdmin || staff.some((m) => m.club_id === c.id)
   if (c.is_public === false && !isStaff) return <div className="page"><Empty title="This club isn't public right now">Check back soon.</Empty></div>
   const tz = clubTz(c)
   const settings = Array.isArray(c.club_settings) ? c.club_settings[0] : c.club_settings
   const header = publicImage(c.header_image_path)
   const links: Record<string, string> = (settings?.social_links as Record<string, string>) ?? {}
-  const socials = SOCIALS.filter((x) => /^https:\/\//.test(links[x.key] ?? '')).map((x) => ({ ...x, url: links[x.key] }))
+  const multiTeam = teams.length > 1
+  const team = multiTeam ? teams.find((t: any) => t.id === teamId) ?? null : null
+  const games = team ? allGames.filter((g: any) => g.team_id === team.id) : allGames
+  const shownSocials = effectiveSocials(links, teams as any, team?.id ?? null)
+  const socials = SOCIALS.filter((x) => /^https:\/\//.test(shownSocials[x.key] ?? '')).map((x) => ({ ...x, url: shownSocials[x.key] }))
   const website = safeWebsite(settings?.website_url)
   const tabs: [string, string][] = [['tickets', 'Games']]
   if (passes.length > 0) tabs.push(['season', 'Season Tickets'])
@@ -132,9 +143,13 @@ export default function ClubPage() {
         )}
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-3 px-4 py-5">
           <div className="flex min-w-0 grow-[1000] items-center gap-3 sm:flex-1 sm:grow sm:basis-0 sm:gap-4">
-            <Crest path={c.logo_path} name={c.name} size={64} />
+            <Crest path={team?.logo_path ?? c.logo_path} name={team?.name ?? c.name} size={64} />
             <div className="min-w-0 flex-1">
-              <h1 className="break-words text-xl font-extrabold sm:truncate sm:text-2xl">{c.name}</h1>
+              {multiTeam ? (
+                <TeamSwitcher clubName={c.name} teams={teams} current={team?.id ?? null} onPick={setTeamId} />
+              ) : (
+                <h1 className="break-words text-xl font-extrabold sm:truncate sm:text-2xl">{c.name}</h1>
+              )}
               {c.sport && <p className="text-sm opacity-90">{c.sport}</p>}
             </div>
           </div>
@@ -160,7 +175,7 @@ export default function ClubPage() {
                     href={x.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    aria-label={`${c.name} on ${x.label}`}
+                    aria-label={`${team?.name ?? c.name} on ${x.label}`}
                     title={x.label}
                     className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/40 hover:bg-white/10 sm:h-11 sm:w-11"
                   >
@@ -203,7 +218,7 @@ export default function ClubPage() {
         {settings?.description && <p className="text-slate-700">{settings.description}</p>}
         <h2 className="h2">Schedule</h2>
         {games.length === 0 ? (
-          <Empty title="No upcoming games">Follow {c.name} to hear when tickets go on sale.</Empty>
+          <Empty title={team ? `No upcoming games for ${team.name}` : 'No upcoming games'}>{team ? 'Try another team from the menu at the top, or follow the club to hear about new games.' : `Follow ${c.name} to hear when tickets go on sale.`}</Empty>
         ) : (
           [...byMonth.entries()].map(([month, list]) => (
             <section key={month}>
@@ -358,6 +373,49 @@ function WatchTab({ clubId, channelId, youtubeUrl }: { clubId: string; channelId
           />
         )}
       </Modal>
+    </div>
+  )
+}
+
+// The club name with a caret: pick a team to filter the schedule and show that team's social links.
+function TeamSwitcher({ clubName, teams, current, onPick }: { clubName: string; teams: { id: string; name: string }[]; current: string | null; onPick: (id: string | null) => void }) {
+  const [open, setOpen] = useState(false)
+  const label = teams.find((t) => t.id === current)?.name ?? clubName
+  const item = (id: string | null, text: string) => (
+    <button
+      key={id ?? 'all'}
+      type="button"
+      role="menuitemradio"
+      aria-checked={current === id}
+      onClick={() => { onPick(id); setOpen(false) }}
+      className={`flex min-h-[44px] w-full items-center justify-between gap-3 px-4 text-left text-sm font-semibold hover:bg-slate-100 ${current === id ? 'text-brand' : 'text-slate-800'}`}
+    >
+      <span className="truncate">{text}</span>
+      {current === id && <span aria-hidden>✓</span>}
+    </button>
+  )
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label="Choose a team"
+        onClick={() => setOpen((o) => !o)}
+        className="flex max-w-full items-center gap-1.5 text-left"
+      >
+        <h1 className="break-words text-xl font-extrabold sm:truncate sm:text-2xl">{label}</h1>
+        <svg aria-hidden viewBox="0 0 20 20" className={`h-5 w-5 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 8l5 5 5-5" /></svg>
+      </button>
+      {open && (
+        <>
+          <button type="button" aria-label="Close" className="fixed inset-0 z-40 cursor-default" onClick={() => setOpen(false)} />
+          <div role="menu" className="absolute left-0 top-full z-50 mt-2 w-64 max-w-[80vw] overflow-hidden rounded-xl bg-white py-1 text-ink shadow-xl ring-1 ring-black/10">
+            {item(null, `All teams (${clubName})`)}
+            {teams.map((t) => item(t.id, t.name))}
+          </div>
+        </>
+      )}
     </div>
   )
 }

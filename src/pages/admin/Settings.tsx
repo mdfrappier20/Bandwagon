@@ -839,15 +839,25 @@ function AdPixels() {
 function SocialTab() {
   const { clubId, data, loading, reload } = useClubRows()
   const [links, setLinks] = useState<Record<string, string>>({})
+  // 'club' edits the club's default links; a team id edits that team's own links.
+  const [scope, setScope] = useState<string>('club')
+  const [teams, setTeams] = useState<{ id: string; name: string; social_links: Record<string, string> }[]>([])
   const [msg, setMsg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [ytInput, setYtInput] = useState('')
   const [ytBusy, setYtBusy] = useState(false)
 
   useEffect(() => {
+    supabase.from('club_teams').select('id, name, social_links').eq('club_id', clubId).eq('active', true).order('sort_order').order('name').then(({ data: t }) => {
+      setTeams(((t ?? []) as any[]).map((x) => ({ id: x.id, name: x.name, social_links: x.social_links ?? {} })))
+    })
+  }, [clubId])
+  const clubLinks = ((data?.settings?.social_links as Record<string, string>) ?? {}) as Record<string, string>
+  useEffect(() => {
     if (!data?.settings) return
-    setLinks((data.settings.social_links as Record<string, string>) ?? {})
-  }, [data])
+    setLinks(scope === 'club' ? clubLinks : teams.find((t) => t.id === scope)?.social_links ?? {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, scope, teams])
   if (loading || !data) return <Spinner />
   const connected = data.settings?.youtube_channel_id as string | null
 
@@ -860,10 +870,14 @@ function SocialTab() {
         const v = normalizeSocial(s.key, links[s.key] ?? '')
         if (v) clean[s.key] = v
       }
-      const { error } = await supabase.from('club_settings').update({ social_links: clean }).eq('club_id', clubId)
+      const { error } = scope === 'club'
+        ? await supabase.from('club_settings').update({ social_links: clean }).eq('club_id', clubId)
+        : await supabase.from('club_teams').update({ social_links: clean }).eq('id', scope).eq('club_id', clubId)
       if (error) throw error
       setLinks(clean)
-      setMsg('Social links saved.')
+      if (scope !== 'club') setTeams((l) => l.map((t) => (t.id === scope ? { ...t, social_links: clean } : t)))
+      else reload()
+      setMsg(scope === 'club' ? 'Social links saved.' : `Links for ${teams.find((t) => t.id === scope)?.name} saved.`)
       setTimeout(() => setMsg(null), 3000)
     } catch (e: any) {
       setError(e.message)
@@ -875,7 +889,7 @@ function SocialTab() {
     setMsg(null)
     setYtBusy(true)
     try {
-      await callFn('club-feed', { action: 'connect', club_id: clubId, input: ytInput || links.youtube || '' })
+      await callFn('club-feed', { action: 'connect', club_id: clubId, input: ytInput || clubLinks.youtube || '' })
       setYtInput('')
       reload()
       setMsg('YouTube connected. A YouTube tab now shows on your club page.')
@@ -903,6 +917,14 @@ function SocialTab() {
       <div className="card space-y-3">
         <h2 className="h2">Social links</h2>
         <p className="text-sm text-slate-500">Shown as buttons on your club page. Paste a link or just your handle.</p>
+        {teams.length > 1 && (
+          <Field label="Links for" hint="Each team can have its own links. A team with none uses the club's links, and if only one set is filled in, it is shown for every team.">
+            <select className="input" value={scope} onChange={(e) => setScope(e.target.value)}>
+              <option value="club">All teams (club default)</option>
+              {teams.map((t) => <option key={t.id} value={t.id}>{t.name}{Object.values(t.social_links ?? {}).some((v) => String(v).trim()) ? ' ✓' : ''}</option>)}
+            </select>
+          </Field>
+        )}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {SOCIALS.map((s) => (
             <Field key={s.key} label={s.label}>
@@ -910,7 +932,7 @@ function SocialTab() {
             </Field>
           ))}
         </div>
-        <button className="btn-primary" onClick={saveLinks}>Save links</button>
+        <button className="btn-primary" onClick={saveLinks}>{scope === 'club' ? 'Save links' : `Save ${teams.find((t) => t.id === scope)?.name ?? 'team'} links`}</button>
       </div>
 
       <div className="card space-y-3">
@@ -924,7 +946,7 @@ function SocialTab() {
         ) : (
           <div className="space-y-2">
             <Field label="YouTube channel link" hint="For example https://www.youtube.com/@yourclub. Save your links first to reuse the YouTube one above.">
-              <input className="input" placeholder={links.youtube || 'https://www.youtube.com/@yourclub'} value={ytInput} onChange={(e) => setYtInput(e.target.value)} />
+              <input className="input" placeholder={clubLinks.youtube || 'https://www.youtube.com/@yourclub'} value={ytInput} onChange={(e) => setYtInput(e.target.value)} />
             </Field>
             <button className="btn-primary" onClick={connectYoutube} disabled={ytBusy}>{ytBusy ? 'Connecting…' : 'Connect YouTube'}</button>
           </div>
