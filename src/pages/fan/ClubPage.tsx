@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { callFn, supabase, publicImage } from '../../lib/supabase'
-import { SOCIALS, effectiveSocials, safeWebsite } from '../../lib/social'
+import { SOCIALS, effectiveSocials, effectiveWebsite, safeWebsite } from '../../lib/social'
 import { brandVars } from '../../lib/brand'
 import { clubTz } from '../../lib/club'
 import { fmtDate, fmtMonth, fmtTime, formatMoney } from '../../lib/format'
@@ -58,7 +58,7 @@ export default function ClubPage() {
       user ? supabase.from('memberships').select('id, plan_id, status, ends_at, cancel_at_period_end').eq('club_id', c.id).eq('user_id', user.id).in('status', ['active', 'past_due']) : Promise.resolve({ data: [] as any[] }),
       supabase.from('club_events').select('*').eq('club_id', c.id).eq('published', true).order('starts_at'),
       supabase.from('club_links').select('id, title, url, description').eq('club_id', c.id).order('sort_order').order('created_at'),
-      supabase.from('club_teams').select('id, name, logo_path, social_links').eq('club_id', c.id).eq('active', true).order('sort_order').order('name'),
+      supabase.from('club_teams').select('id, name, logo_path, social_links, website_url').eq('club_id', c.id).eq('active', true).order('sort_order').order('name'),
     ])
     setFollowing(!!f.data)
     return { club: c, teams: tms.data ?? [], games: games ?? [], passes: passes.data ?? [], venues: venues.data ?? [], sponsors: sponsors.data ?? [], plans: plans.data ?? [], mine: mine.data ?? [], links: lks.data ?? [], events: (evs.data ?? []).filter((e: any) => new Date(e.ends_at ?? new Date(new Date(e.starts_at).getTime() + 3 * 3600 * 1000)).getTime() >= Date.now()) }
@@ -97,7 +97,9 @@ export default function ClubPage() {
   const games = team ? allGames.filter((g: any) => g.team_id === team.id) : allGames
   const shownSocials = effectiveSocials(links, teams as any, team?.id ?? null)
   const socials = SOCIALS.filter((x) => /^https:\/\//.test(shownSocials[x.key] ?? '')).map((x) => ({ ...x, url: shownSocials[x.key] }))
-  const website = safeWebsite(settings?.website_url)
+  const website = safeWebsite(effectiveWebsite(settings?.website_url, teams as any, team?.id ?? null))
+  // Season tickets and memberships are club-wide, so their "visit our website" fallback is the club-level site.
+  const clubWebsite = safeWebsite(effectiveWebsite(settings?.website_url, teams as any, null))
   const tabs: [string, string][] = [['tickets', 'Games']]
   if (passes.length > 0) tabs.push(['season', 'Season Tickets'])
   if (plans.length > 0) tabs.push(['memberships', 'Memberships'])
@@ -206,12 +208,12 @@ export default function ClubPage() {
       </section>
 
       {tabs.length > 1 && <TabMenu tabs={tabs} tab={tab} clubName={c.name} />}
-      {tab === 'memberships' && <MembershipsTab clubId={c.id} clubName={c.name} clubSlug={c.slug} tz={tz} onSale={!!settings?.memberships_on_sale} plans={plans} mine={mine} onChanged={club.reload} contactEmail={settings?.contact_email} website={website} />}
+      {tab === 'memberships' && <MembershipsTab clubId={c.id} clubName={c.name} clubSlug={c.slug} tz={tz} onSale={!!settings?.memberships_on_sale} plans={plans} mine={mine} onChanged={club.reload} contactEmail={settings?.contact_email} website={clubWebsite} />}
       {tab === 'events' && <EventsTab events={events} tz={tz} />}
       {tab === 'links' && <LinksTab links={extraLinks} />}
       {tab === 'donate' && <DonateTab clubId={c.id} clubName={c.name} clubSlug={c.slug} settings={settings} />}
       {tab === 'venue' && <VenueTab venues={venues} />}
-      {tab === 'season' && <SeasonTab clubId={c.id} clubName={c.name} clubSlug={c.slug} onSale={!!settings?.season_tickets_on_sale} passes={passes} contactEmail={settings?.contact_email} website={website} />}
+      {tab === 'season' && <SeasonTab clubId={c.id} clubName={c.name} clubSlug={c.slug} onSale={!!settings?.season_tickets_on_sale} passes={passes} contactEmail={settings?.contact_email} website={clubWebsite} />}
       {tab === 'watch' && <WatchTab clubId={c.id} channelId={settings?.youtube_channel_id} youtubeUrl={links.youtube} />}
       {tab === 'tickets' && (
       <div className="page space-y-6">

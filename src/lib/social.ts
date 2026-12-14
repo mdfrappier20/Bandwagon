@@ -58,3 +58,13 @@ export function effectiveSocials(club: SocialSet, teams: { id: string; social_li
   if (team && hasAny(team.social_links)) return team.social_links as Record<string, string>
   return hasAny(club) ? (club as Record<string, string>) : {}
 }
+
+/** Same rule as effectiveSocials, for the Website button. */
+export function effectiveWebsite(club: string | null | undefined, teams: { id: string; website_url?: string | null }[], teamId: string | null): string | null {
+  const has = (v?: string | null) => !!v && v.trim() !== ''
+  const all = [club, ...teams.map((t) => t.website_url)].filter(has) as string[]
+  if (all.length === 1) return all[0]
+  const team = teams.find((t) => t.id === teamId)
+  if (team && has(team.website_url)) return team.website_url as string
+  return has(club) ? (club as string) : null
+}

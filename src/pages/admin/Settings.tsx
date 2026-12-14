@@ -41,13 +41,13 @@ function useProgress(clubId: string, refreshKey: string) {
       const filled = (o: any, keys: string[]) => keys.filter((k) => (typeof o?.[k] === 'string' ? o[k].trim() !== '' : !!o?.[k])).length
       const club: any = c.data
       const set: any = s.data
-      const detailKeys = ['description', 'address', 'contact_email', 'contact_phone', 'website_url', 'refund_policy']
+      const detailKeys = ['description', 'address', 'contact_email', 'contact_phone', 'refund_policy']
       const adKeys = ['ga4_measurement_id', 'google_ads_id', 'meta_pixel_id', 'tiktok_pixel_id', 'snap_pixel_id', 'openai_pixel_id']
       const links = (set?.social_links ?? {}) as Record<string, string>
       setP({
         details: [filled(club, ['sport']) + filled(set, detailKeys), detailKeys.length + 1],
         branding: [filled(club, ['logo_path', 'header_image_path']), 2],
-        social: [SOCIALS.filter((x) => (links[x.key] ?? '').trim() !== '').length, SOCIALS.length],
+        social: [SOCIALS.filter((x) => (links[x.key] ?? '').trim() !== '').length + (set?.website_url ? 1 : 0), SOCIALS.length + 1],
         integrations: [filled(set, adKeys), adKeys.length],
         payments: [(b.data as any)?.stripe_charges_enabled ? 1 : 0, 1],
         teams: teams.count ?? 0,
@@ -180,7 +180,7 @@ function Details() {
 
   useEffect(() => {
     if (data) setPub(data.club.is_public !== false)
-    if (data) setF({ name: data.club.name, sport: data.club.sport ?? '', ...Object.fromEntries(['timezone', 'description', 'contact_email', 'contact_phone', 'address', 'website_url', 'refund_policy'].map((k) => [k, data.settings?.[k] ?? (k === 'timezone' ? DEFAULT_TZ : '')])) })
+    if (data) setF({ name: data.club.name, sport: data.club.sport ?? '', ...Object.fromEntries(['timezone', 'description', 'contact_email', 'contact_phone', 'address', 'refund_policy'].map((k) => [k, data.settings?.[k] ?? (k === 'timezone' ? DEFAULT_TZ : '')])) })
   }, [data])
 
   if (loading || !f) return loadError ? <ErrorNote error={loadError} /> : <Spinner />
@@ -197,7 +197,6 @@ function Details() {
         contact_email: f.contact_email || null,
         contact_phone: f.contact_phone || null,
         address: f.address || null,
-        website_url: f.website_url || null,
         refund_policy: f.refund_policy || null,
         updated_at: new Date().toISOString(),
       })
@@ -243,7 +242,6 @@ function Details() {
         <Field label="Support email (replies go here)"><input className="input" type="email" value={f.contact_email} onChange={(e) => set('contact_email', e.target.value)} /></Field>
         <Field label="Phone"><input className="input" type="tel" value={f.contact_phone} onChange={(e) => set('contact_phone', e.target.value)} /></Field>
       </div>
-      <Field label="Website"><input className="input" type="url" value={f.website_url} onChange={(e) => set('website_url', e.target.value)} /></Field>
       <Field label="Refund policy"><textarea className="input min-h-[80px] py-2" value={f.refund_policy} onChange={(e) => set('refund_policy', e.target.value)} /></Field>
       <ErrorNote error={error} />
       {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
@@ -841,21 +839,23 @@ function SocialTab() {
   const [links, setLinks] = useState<Record<string, string>>({})
   // 'club' edits the club's default links; a team id edits that team's own links.
   const [scope, setScope] = useState<string>('club')
-  const [teams, setTeams] = useState<{ id: string; name: string; social_links: Record<string, string> }[]>([])
+  const [teams, setTeams] = useState<{ id: string; name: string; social_links: Record<string, string>; website_url: string }[]>([])
+  const [website, setWebsite] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [ytInput, setYtInput] = useState('')
   const [ytBusy, setYtBusy] = useState(false)
 
   useEffect(() => {
-    supabase.from('club_teams').select('id, name, social_links').eq('club_id', clubId).eq('active', true).order('sort_order').order('name').then(({ data: t }) => {
-      setTeams(((t ?? []) as any[]).map((x) => ({ id: x.id, name: x.name, social_links: x.social_links ?? {} })))
+    supabase.from('club_teams').select('id, name, social_links, website_url').eq('club_id', clubId).eq('active', true).order('sort_order').order('name').then(({ data: t }) => {
+      setTeams(((t ?? []) as any[]).map((x) => ({ id: x.id, name: x.name, social_links: x.social_links ?? {}, website_url: x.website_url ?? '' })))
     })
   }, [clubId])
   const clubLinks = ((data?.settings?.social_links as Record<string, string>) ?? {}) as Record<string, string>
   useEffect(() => {
     if (!data?.settings) return
     setLinks(scope === 'club' ? clubLinks : teams.find((t) => t.id === scope)?.social_links ?? {})
+    setWebsite(scope === 'club' ? ((data.settings.website_url as string | null) ?? '') : teams.find((t) => t.id === scope)?.website_url ?? '')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, scope, teams])
   if (loading || !data) return <Spinner />
@@ -870,14 +870,17 @@ function SocialTab() {
         const v = normalizeSocial(s.key, links[s.key] ?? '')
         if (v) clean[s.key] = v
       }
+      if (website.trim() && !safeWebsite(website)) throw new Error("That website address doesn't look right.")
+      const site = safeWebsite(website)
       const { error } = scope === 'club'
-        ? await supabase.from('club_settings').update({ social_links: clean }).eq('club_id', clubId)
-        : await supabase.from('club_teams').update({ social_links: clean }).eq('id', scope).eq('club_id', clubId)
+        ? await supabase.from('club_settings').update({ social_links: clean, website_url: site }).eq('club_id', clubId)
+        : await supabase.from('club_teams').update({ social_links: clean, website_url: site }).eq('id', scope).eq('club_id', clubId)
       if (error) throw error
       setLinks(clean)
-      if (scope !== 'club') setTeams((l) => l.map((t) => (t.id === scope ? { ...t, social_links: clean } : t)))
+      setWebsite(site ?? '')
+      if (scope !== 'club') setTeams((l) => l.map((t) => (t.id === scope ? { ...t, social_links: clean, website_url: site ?? '' } : t)))
       else reload()
-      setMsg(scope === 'club' ? 'Social links saved.' : `Links for ${teams.find((t) => t.id === scope)?.name} saved.`)
+      setMsg(scope === 'club' ? 'Website and social links saved.' : `Links for ${teams.find((t) => t.id === scope)?.name} saved.`)
       setTimeout(() => setMsg(null), 3000)
     } catch (e: any) {
       setError(e.message)
@@ -915,16 +918,17 @@ function SocialTab() {
   return (
     <div className="space-y-4">
       <div className="card space-y-3">
-        <h2 className="h2">Social links</h2>
-        <p className="text-sm text-slate-500">Shown as buttons on your club page. Paste a link or just your handle.</p>
+        <h2 className="h2">Website &amp; social links</h2>
+        <p className="text-sm text-slate-500">Shown as buttons at the top of your club page. Paste a link or just your handle.</p>
         {teams.length > 1 && (
-          <Field label="Links for" hint="Each team can have its own links. A team with none uses the club's links, and if only one set is filled in, it is shown for every team.">
+          <Field label="Links for" hint="Each team can have its own website and links. A team with none uses the club's, and if only one set is filled in, it is shown for every team.">
             <select className="input" value={scope} onChange={(e) => setScope(e.target.value)}>
               <option value="club">All teams (club default)</option>
-              {teams.map((t) => <option key={t.id} value={t.id}>{t.name}{Object.values(t.social_links ?? {}).some((v) => String(v).trim()) ? ' ✓' : ''}</option>)}
+              {teams.map((t) => <option key={t.id} value={t.id}>{t.name}{Object.values(t.social_links ?? {}).some((v) => String(v).trim()) || t.website_url ? ' ✓' : ''}</option>)}
             </select>
           </Field>
         )}
+        <Field label="Website"><input className="input" inputMode="url" placeholder="example.com" value={website} onChange={(e) => setWebsite(e.target.value)} /></Field>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {SOCIALS.map((s) => (
             <Field key={s.key} label={s.label}>
@@ -932,7 +936,7 @@ function SocialTab() {
             </Field>
           ))}
         </div>
-        <button className="btn-primary" onClick={saveLinks}>{scope === 'club' ? 'Save links' : `Save ${teams.find((t) => t.id === scope)?.name ?? 'team'} links`}</button>
+        <button className="btn-primary" onClick={saveLinks}>{scope === 'club' ? 'Save links' : `Save ${teams.find((t) => t.id === scope)?.name ?? 'team'}`}</button>
       </div>
 
       <div className="card space-y-3">
