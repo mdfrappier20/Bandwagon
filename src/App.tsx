@@ -22,6 +22,7 @@ import Dashboard from './pages/admin/Dashboard'
 import { GamesList, GameEdit } from './pages/admin/Games'
 import Members from './pages/admin/Members'
 import Events from './pages/admin/Events'
+import CompImport from './pages/admin/CompImport'
 import Support from './pages/admin/Support'
 import { OrdersList, OrderDetail, NewOrder } from './pages/admin/Orders'
 import Settings from './pages/admin/Settings'
@@ -77,6 +78,7 @@ export default function App() {
           <Route path="games/:id" element={<GameEdit />} />
           <Route path="orders" element={<OrdersList />} />
           <Route path="orders/new" element={<NewOrder />} />
+          <Route path="orders/comp-import" element={<CompImport />} />
           <Route path="orders/:id" element={<OrderDetail />} />
           <Route path="events" element={<Events />} />
           <Route path="members" element={<Members />} />

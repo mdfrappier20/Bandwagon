@@ -8,7 +8,7 @@ import { QR } from '../fan/Wallet'
 import { csvMoney, csvStamp, downloadCsv } from '../../lib/csv'
 
 const TYPE_LABEL: Record<string, string> = { online: 'Online', box_office: 'Box office', comp: 'Complimentary' }
-const COMP_REASONS = ['Away', 'Competition', 'Director', 'League', 'Media', 'Player', 'Scout', 'Sponsor', 'Staff', 'Other']
+export const COMP_REASONS = ['Away', 'Competition', 'Director', 'League', 'Media', 'Player', 'Scout', 'Sponsor', 'Staff', 'Other']
 
 export function OrdersList() {
   const { activeClub } = useAuth()
@@ -130,7 +130,8 @@ export function OrdersList() {
         <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center [&>*]:justify-center [&>*]:whitespace-nowrap [&>*]:text-center">
           <button className="btn-outline" onClick={() => exportCsv()} disabled={exporting}>{exporting ? 'Exporting…' : 'Export CSV'}</button>
           <Link to="/admin/orders/new?type=comp" className="btn-outline">Comp tickets</Link>
-          <Link to="/admin/orders/new" className="btn-primary col-span-2 sm:col-auto">New order</Link>
+          <Link to="/admin/orders/comp-import" className="btn-outline">Import comps</Link>
+          <Link to="/admin/orders/new" className="btn-primary">New order</Link>
         </div>
       </div>
       <ErrorNote error={exportError} />
@@ -456,6 +457,7 @@ export function NewOrder() {
     <form onSubmit={submit} className="page max-w-xl space-y-4">
       <Link to="/admin/orders" className="text-sm font-semibold text-brand">← Orders</Link>
       <h1 className="h1">{type === 'comp' ? 'Comp tickets' : 'New order'}</h1>
+      {type === 'comp' && <Link to="/admin/orders/comp-import" className="inline-block text-sm font-semibold text-brand underline">Comping lots of people? Import a CSV</Link>}
       {type === 'comp' && (
         <div className="flex gap-2">
           <button type="button" className={kind === 'game' ? 'btn-primary' : 'btn-outline'} onClick={() => setKind('game')}>Single game</button>
