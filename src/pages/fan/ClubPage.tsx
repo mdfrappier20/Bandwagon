@@ -156,7 +156,7 @@ export default function ClubPage() {
             </div>
           </div>
           {/* Phone: Follow sits beside the name, or takes its own full-width line when the name is too long. The links get their own row. Larger screens: links then Follow on one line. */}
-          <button className="btn-accent order-2 shrink-0 grow sm:order-3 sm:grow-0" onClick={toggleFollow}>{following ? 'Following' : 'Follow'}</button>
+          <button className="btn-accent order-2 shrink-0 grow rounded-full sm:order-3 sm:grow-0 sm:rounded-xl" onClick={toggleFollow}>{following ? 'Following' : 'Follow'}</button>
           {(website || socials.length > 0) && (
             <div className="order-3 flex w-full flex-wrap items-center gap-1.5 sm:order-2 sm:w-auto sm:gap-2">
               {website && (
