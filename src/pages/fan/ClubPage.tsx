@@ -308,6 +308,49 @@ function TabMenu({ tabs, tab, clubName }: { tabs: [string, string][]; tab: strin
   )
 }
 
+/** One line of text that is centered when it fits, and when it is too wide gently
+ *  scrolls sideways (there and back, with a pause at each end) while on screen. */
+function MarqueeText({ text, className = '' }: { text: string; className?: string }) {
+  const box = useRef<HTMLSpanElement>(null)
+  const inner = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    const b = box.current, i = inner.current
+    if (!b || !i) return
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    let anim: Animation | null = null
+    let visible = false
+    const stop = () => { anim?.cancel(); anim = null }
+    const start = () => {
+      stop()
+      const dist = i.scrollWidth - b.clientWidth
+      if (reduce || !visible || dist <= 2 || !i.animate) return
+      const move = (dist / 30) * 1000 // about 30px per second
+      const pause = 1200
+      const total = move * 2 + pause * 2
+      anim = i.animate(
+        [
+          { transform: 'translateX(0)', offset: 0 },
+          { transform: 'translateX(0)', offset: pause / total },
+          { transform: `translateX(${-dist}px)`, offset: (pause + move) / total },
+          { transform: `translateX(${-dist}px)`, offset: (pause * 2 + move) / total },
+          { transform: 'translateX(0)', offset: 1 },
+        ],
+        { duration: total, iterations: Infinity, easing: 'linear' },
+      )
+    }
+    const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; start() }, { threshold: 0.6 })
+    io.observe(b)
+    const ro = new ResizeObserver(start)
+    ro.observe(b)
+    return () => { io.disconnect(); ro.disconnect(); stop() }
+  }, [text])
+  return (
+    <span ref={box} className={`block w-full overflow-hidden whitespace-nowrap text-center ${className}`}>
+      <span ref={inner} className="inline-block">{text}</span>
+    </span>
+  )
+}
+
 function SponsorGrid({ sponsors }: { sponsors: any[] }) {
   if (sponsors.length === 0) return null
   return (
@@ -321,7 +364,7 @@ function SponsorGrid({ sponsors }: { sponsors: any[] }) {
               <div className="flex h-20 w-full items-center justify-center">
                 {logo ? <img src={logo} alt={s.name} className="max-h-20 max-w-full object-contain" loading="lazy" /> : <span className="text-center text-lg font-extrabold">{s.name}</span>}
               </div>
-              {logo && <span className="mt-2 block w-full truncate text-center text-sm font-semibold text-slate-600">{s.name}</span>}
+              {logo && <MarqueeText text={s.name} className="mt-2 text-sm font-semibold text-slate-600" />}
             </>
           )
           return (
