@@ -244,7 +244,7 @@ export function Privacy() {
           items={[
             <><strong>Strictly necessary.</strong> Your sign-in session, your basket, saved preferences such as which view you last used, and a record of your cookie choice. The service cannot work without these, so they do not need your consent.</>,
             <><strong>Advertising (only if you accept).</strong> A club may add its own advertising pixels (Google Ads, Meta, TikTok, Snapchat and OpenAI Ads) to its pages to measure how its ads lead to ticket sales. If you accept, those companies load and may set cookies and receive your IP address, device details, the pages you view and your purchases. If you decline, none of them load. The club, not Bandwagon, controls its advertising accounts.</>,
-            <><strong>Analytics (only if you accept).</strong> On a club's pages, a club may measure visits and ticket sales in its own Google Analytics account. If you accept, Google loads and may set cookies and receive your IP address and device details. If you decline, nothing from Google loads. The club, not Bandwagon, controls that Google Analytics account.</>,
+            <><strong>Analytics (only if you accept).</strong> Bandwagon uses Google Analytics and Firebase Analytics to understand how our pages are used, and on a club's pages, a club may also measure visits and ticket sales in its own Google Analytics account. If you accept, Google loads and may set cookies and receive your IP address and device details. If you decline, nothing from Google or Firebase loads. The club, not Bandwagon, controls its own Google Analytics account.</>,
           ]}
         />
         <p>

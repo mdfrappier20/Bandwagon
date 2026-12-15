@@ -16,7 +16,7 @@ let current: string | null = null
 let wanted: string | null = null // the club whose page is open
 
 /** Removes Google's analytics cookies from this site (host and parent domain). */
-function clearGaCookies() {
+export function clearGaCookies() {
   const host = location.hostname
   const parts = host.split('.')
   const domains = ['', host, ...(parts.length > 2 ? ['.' + parts.slice(-2).join('.')] : ['.' + host])]

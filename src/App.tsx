@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { AdminLayout, FanLayout, HQLayout, RequireAuth, RequireMode, ScanLayout } from './components/Shell'
 import { Spinner } from './components/ui'
 import { useAuth } from './lib/auth'
+import { usePlatformAnalytics } from './lib/platformAnalytics'
 import { ConfirmEmail, ForgotPassword, Login, ResetPassword, Signup } from './pages/auth/AuthPages'
 import Home from './pages/fan/Home'
 import Landing from './pages/fan/Landing'
@@ -29,6 +30,7 @@ import Settings from './pages/admin/Settings'
 import HQClubs from './pages/hq/HQClubs'
 import HQClubDetail from './pages/hq/HQClubDetail'
 import HQSupport from './pages/hq/HQSupport'
+import HQAnalytics from './pages/hq/HQAnalytics'
 import { HQAdmins, HQRevenue } from './pages/hq/HQOther'
 
 // The camera scanner is only loaded for staff.
@@ -42,6 +44,7 @@ function Root() {
 }
 
 export default function App() {
+  usePlatformAnalytics()
   return (
     <Suspense fallback={<Spinner />}>
       <ModePicker />
@@ -96,6 +99,7 @@ export default function App() {
           <Route path="admins" element={<HQAdmins />} />
           <Route path="revenue" element={<HQRevenue />} />
           <Route path="support" element={<HQSupport />} />
+          <Route path="analytics" element={<HQAnalytics />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

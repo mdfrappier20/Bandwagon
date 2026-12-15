@@ -46,7 +46,7 @@ export default function CookieConsent() {
             <div className="text-sm text-slate-700">
               <p className="font-bold text-ink">Your privacy choices</p>
               <p className="mt-1">
-                We use essential storage to keep you signed in and your basket working. With your permission, we also use Google Analytics so clubs can see visits and ticket sales on their pages, and advertising pixels (such as Google, Meta, TikTok, Snapchat and OpenAI) so clubs can measure their ads. We don't sell your data.{' '}
+                We use essential storage to keep you signed in and your basket working. With your permission, we also use Google Analytics and Firebase so Bandwagon can understand how the site is used and clubs can see visits and ticket sales on their pages, and advertising pixels (such as Google, Meta, TikTok, Snapchat and OpenAI) so clubs can measure their ads. We don't sell your data.{' '}
                 <Link to="/privacy" className="font-semibold text-brand underline">Privacy policy</Link>
               </p>
             </div>
@@ -78,7 +78,7 @@ export default function CookieConsent() {
             <span>
               <span className="block font-bold">Analytics</span>
               <span className="mt-1 block text-slate-600">
-                Lets the club whose page you're viewing measure visits and ticket sales in its own Google Analytics account. Google may set cookies and receive your IP address and device details. Off by default.
+                Lets Bandwagon measure how pages are used with Google Analytics and Firebase, and lets the club whose page you're viewing measure visits and ticket sales in its own Google Analytics account. Google may set cookies and receive your IP address and device details. Off by default.
               </span>
             </span>
             <input type="checkbox" role="switch" className="mt-1 h-6 w-6 shrink-0 accent-brand" checked={analytics} onChange={(e) => setAnalytics(e.target.checked)} aria-label="Analytics" />

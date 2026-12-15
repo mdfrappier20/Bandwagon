@@ -3,12 +3,12 @@ import { supabase } from './supabase'
 
 // Cookie and tracking consent.
 //  - Strictly necessary storage (sign-in session, basket, view preference, this consent record) needs no consent.
-//  - Analytics (a club's own Google Analytics) is off until the visitor opts in, and nothing from Google loads before then.
+//  - Analytics (a club's own Google Analytics, and Bandwagon's own Google Analytics and Firebase) is off until the visitor opts in, and nothing from Google loads before then.
 //  - Advertising (a club's own Google Ads, Meta, TikTok, Snapchat and OpenAI pixels) is a separate choice, also off until the visitor opts in.
 //  - The choice is remembered for a year on this browser, and for signed-in people on every device.
 //  - A browser's Global Privacy Control signal is treated as "no analytics" unless the visitor explicitly opts in.
 
-export const CONSENT_VERSION = '2026-12b' // bump when the categories or purposes change to ask everyone again
+export const CONSENT_VERSION = '2026-12c' // bump when the categories or purposes change to ask everyone again
 const KEY = 'bw_consent'
 const CID = 'bw_cid'
 const MAX_AGE_MS = 365 * 24 * 3600 * 1000
