@@ -357,11 +357,12 @@ Deno.serve(async (req) => {
       await handleDispute(event.account, event.data.object)
     } else if (event.type === 'account.updated') {
       // A club can sell only while Stripe has both card payments and payouts switched on.
+      // Only flags Stripe actually sent are changed, so a partial event can't switch a club off by mistake.
       const a = event.data.object
-      await admin
-        .from('club_billing')
-        .update({ stripe_charges_enabled: !!a.charges_enabled, stripe_payouts_enabled: !!a.payouts_enabled })
-        .eq('stripe_account_id', a.id)
+      const flags: Record<string, boolean> = {}
+      if (typeof a.charges_enabled === 'boolean') flags.stripe_charges_enabled = a.charges_enabled
+      if (typeof a.payouts_enabled === 'boolean') flags.stripe_payouts_enabled = a.payouts_enabled
+      if (a.id && Object.keys(flags).length) await admin.from('club_billing').update(flags).eq('stripe_account_id', a.id)
     }
 
     await admin.from('webhook_events').update({ processed_at: new Date().toISOString() }).eq('provider', 'stripe').eq('event_id', event.id)

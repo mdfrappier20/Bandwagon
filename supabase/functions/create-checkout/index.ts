@@ -54,12 +54,16 @@ const V2_VERSION = '2026-11-18.endive'
 // If Stripe can't be reached, falls back to the last status we stored.
 async function sellingStatus(key: string, clubId: string, billing: any): Promise<{ charges: boolean; payouts: boolean }> {
   try {
-    const res = await fetch(`https://api.stripe.com/v2/core/accounts/${billing.stripe_account_id}?include=configuration.merchant`, {
-      headers: { Authorization: `Bearer ${key}`, 'Stripe-Version': V2_VERSION },
-    })
-    const a = await res.json()
+    const get = async (q: string) => {
+      const res = await fetch(`https://api.stripe.com/v2/core/accounts/${billing.stripe_account_id}?${q}`, {
+        headers: { Authorization: `Bearer ${key}`, 'Stripe-Version': V2_VERSION },
+      })
+      return res.ok ? await res.json() : null
+    }
+    let a = await get('include=configuration.merchant')
+    if (!a?.configuration?.merchant) a = await get('include[]=configuration.merchant')
     const caps = a?.configuration?.merchant?.capabilities
-    if (!res.ok || !caps) throw new Error('no capabilities')
+    if (!caps) throw new Error('no capabilities')
     const charges = caps.card_payments?.status === 'active'
     const payouts = caps.stripe_balance?.payouts?.status === 'active'
     if (charges !== !!billing.stripe_charges_enabled || payouts !== !!billing.stripe_payouts_enabled) {
