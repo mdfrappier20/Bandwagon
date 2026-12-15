@@ -40,6 +40,8 @@ Key rules enforced in the database:
 | --- | --- |
 | `create-checkout` | Works out the fee and starts a Stripe Checkout on the club's connected account |
 | `stripe-webhook` | Verifies Stripe's signature, then creates the order, tickets and fee ledger row (once) |
+| `cancel-game` | Club admin cancels a game: refunds single-game orders in full, voids every ticket for it, emails fans; safe to rerun |
+| `send-game-cancelled-email` | The cancellation email for one order (called only by `cancel-game`) |
 | `stripe-connect` | Connects a club's Stripe account and checks its status |
 | `scan-ticket` | Admits a ticket exactly once; logs every scan |
 | `create-manual-order` | Box-office and complimentary orders (no Bandwagon fee) |

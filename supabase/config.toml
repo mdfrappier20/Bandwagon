@@ -7,3 +7,7 @@ verify_jwt = false
 # Public club pages read the YouTube feed without signing in; connecting a channel checks the caller itself.
 [functions.club-feed]
 verify_jwt = false
+
+# Called only by cancel-game with the service key, which it checks itself.
+[functions.send-game-cancelled-email]
+verify_jwt = false

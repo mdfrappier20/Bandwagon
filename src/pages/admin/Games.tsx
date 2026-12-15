@@ -1,18 +1,18 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { supabase, uploadClubImage } from '../../lib/supabase'
+import { callFn, supabase, uploadClubImage } from '../../lib/supabase'
 import { ImagePicker } from '../../components/Branding'
 import { useAuth } from '../../lib/auth'
 import { centsToDollars, dollarsToCents, fmtDate, fmtTime, formatMoney, localInputToUtc, utcToLocalInput, DEFAULT_TZ } from '../../lib/format'
 import { GamesImport } from '../../components/GamesImport'
-import { Empty, ErrorNote, Field, Spinner, Toggle, useAsync } from '../../components/ui'
+import { Empty, ErrorNote, Field, Modal, Spinner, Toggle, useAsync } from '../../components/ui'
 
 const STATUS_LABEL: Record<string, string> = { draft: 'Hidden', on_sale: 'On sale', closed: 'Sales closed', cancelled: 'Cancelled' }
 
 export function GamesList() {
   const { activeClub } = useAuth()
   const clubId = activeClub!.club_id
-  const [filter, setFilter] = useState<'upcoming' | 'past' | 'all'>('upcoming')
+  const [filter, setFilter] = useState<'upcoming' | 'past' | 'all' | 'cancelled'>('upcoming')
   const [q, setQ] = useState('')
   const [importing, setImporting] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -64,7 +64,7 @@ export function GamesList() {
     setPicked(new Set())
     setNotice(
       `${removed} game${removed === 1 ? '' : 's'} deleted.` +
-        (blocked.length ? ` ${blocked.length} could not be deleted because tickets have been sold or issued for ${blocked.length === 1 ? 'it' : 'them'}: ${blocked.slice(0, 5).join(', ')}${blocked.length > 5 ? '…' : ''}. Set those to Cancelled instead.` : ''),
+        (blocked.length ? ` ${blocked.length} could not be deleted because tickets have been sold or issued for ${blocked.length === 1 ? 'it' : 'them'}: ${blocked.slice(0, 5).join(', ')}${blocked.length > 5 ? '…' : ''}. To call off a game that has sold tickets, open it and use Cancel game.` : ''),
     )
     d.reload()
   }
@@ -74,7 +74,9 @@ export function GamesList() {
   const { games, products, orders, tz, teams } = d.data!
   const now = Date.now()
   const rows = games
-    .filter((g: any) => (filter === 'all' ? true : filter === 'upcoming' ? new Date(g.starts_at).getTime() >= now - 6 * 3600e3 : new Date(g.starts_at).getTime() < now - 6 * 3600e3))
+    // Cancelled games live in their own tab and stay out of the others.
+    .filter((g: any) => (filter === 'cancelled') === (g.status === 'cancelled'))
+    .filter((g: any) => (filter === 'all' || filter === 'cancelled' ? true : filter === 'upcoming' ? new Date(g.starts_at).getTime() >= now - 6 * 3600e3 : new Date(g.starts_at).getTime() < now - 6 * 3600e3))
     .filter((g: any) => !q || `${g.title} ${g.opponent ?? ''}`.toLowerCase().includes(q.toLowerCase()))
 
   return (
@@ -103,7 +105,7 @@ export function GamesList() {
       <div className="flex flex-col gap-2 sm:flex-row">
         <input className="input sm:max-w-xs" placeholder="Search games" aria-label="Search games" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="flex gap-2">
-          {(['upcoming', 'past', 'all'] as const).map((k) => (
+          {(['upcoming', 'past', 'all', 'cancelled'] as const).map((k) => (
             <button key={k} onClick={() => setFilter(k)} className={`${filter === k ? 'btn-primary' : 'btn-outline'} capitalize`}>{k}</button>
           ))}
         </div>
@@ -155,10 +157,12 @@ export function GamesList() {
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
-                  <label className="flex items-center gap-2 text-sm">
-                    Display <Toggle label={`Display ${g.title}`} checked={g.status !== 'draft'} onChange={() => toggle(g)} />
-                  </label>
-                  <Link to={`/admin/games/${g.id}`} className="btn-outline min-h-[40px]">Edit</Link>
+                  {g.status !== 'cancelled' && (
+                    <label className="flex items-center gap-2 text-sm">
+                      Display <Toggle label={`Display ${g.title}`} checked={g.status !== 'draft'} onChange={() => toggle(g)} />
+                    </label>
+                  )}
+                  <Link to={`/admin/games/${g.id}`} className="btn-outline min-h-[40px]">{g.status === 'cancelled' ? 'View' : 'Edit'}</Link>
                 </div>
               </div>
             )
@@ -402,15 +406,19 @@ export function GameEdit() {
         <Field label="Description">
           <textarea className="input min-h-[96px] py-2" value={f.description} onChange={(e) => set('description', e.target.value)} />
         </Field>
-        <Field label="Status" hint="Hidden games don't appear to fans. “On sale” shows the game and lets fans buy.">
-          <select className="input" value={f.status} onChange={(e) => set('status', e.target.value)}>
-            {Object.entries(STATUS_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        <Field label="Status" hint={f.status === 'cancelled' ? 'This game has been cancelled.' : "Hidden games don't appear to fans. “On sale” shows the game and lets fans buy. To call a game off, use Cancel game below."}>
+          <select className="input" value={f.status} disabled={f.status === 'cancelled'} onChange={(e) => set('status', e.target.value)}>
+            {Object.entries(STATUS_LABEL)
+              .filter(([v]) => v !== 'cancelled' || f.status === 'cancelled')
+              .map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
         </Field>
         <ErrorNote error={error} />
         {saved && <p className="text-sm font-semibold text-green-700">{saved}</p>}
         <button className="btn-primary">{isNew ? 'Create game' : 'Save game'}</button>
       </form>
+
+      {!isNew && id && <CancelGame gameId={id} cancelled={f.status === 'cancelled'} title={f.title || autoTitle} onCancelled={() => set('status', 'cancelled')} />}
 
       {!isNew && (
         <section className="space-y-3">
@@ -444,5 +452,142 @@ export function GameEdit() {
         </section>
       )}
     </div>
+  )
+}
+
+interface CancelPreview {
+  already_cancelled: boolean
+  orders_to_refund: number
+  refund_cents: number
+  box_office_orders: number
+  season_and_member_orders: number
+  tickets_to_void: number
+}
+interface CancelResult {
+  ok: boolean
+  refunded_orders: number
+  refunded_cents: number
+  tickets_voided: number
+  emails_sent: number
+  email_failures: number
+  box_office_orders: number
+  failed: { order_id: string; order_number: number | null; error: string }[]
+}
+
+/** Calls a game off: refunds single-game buyers, voids every ticket and emails fans. Can be rerun to retry failures. */
+function CancelGame({ gameId, cancelled, title, onCancelled }: { gameId: string; cancelled: boolean; title: string; onCancelled: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [preview, setPreview] = useState<CancelPreview | null>(null)
+  const [message, setMessage] = useState('')
+  const [sure, setSure] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [result, setResult] = useState<CancelResult | null>(null)
+
+  async function start() {
+    setOpen(true)
+    setError(null)
+    setResult(null)
+    setSure(false)
+    setPreview(null)
+    try {
+      setPreview(await callFn<CancelPreview>('cancel-game', { game_id: gameId, preview: true }))
+    } catch (e: any) {
+      setError(e.message)
+    }
+  }
+
+  async function run() {
+    setBusy(true)
+    setError(null)
+    try {
+      const r = await callFn<CancelResult>('cancel-game', { game_id: gameId, message })
+      setResult(r)
+      onCancelled()
+    } catch (e: any) {
+      setError(e.message)
+    }
+    setBusy(false)
+  }
+
+  return (
+    <section className="card space-y-3 border-red-200">
+      <h2 className="h2">{cancelled ? 'Game cancelled' : 'Cancel this game'}</h2>
+      {cancelled ? (
+        <p className="text-sm text-slate-600">
+          Ticket buyers have been refunded and emailed, and every ticket for this game has been cancelled. If any refunds or emails failed, you can retry them.
+        </p>
+      ) : (
+        <p className="text-sm text-slate-600">
+          Refunds everyone who bought single-game tickets (including any booking fee), cancels every ticket for this game, including season, membership
+          and complimentary tickets, and emails the fans. This can't be undone.
+        </p>
+      )}
+      <button className={cancelled ? 'btn-outline' : 'min-h-[44px] rounded-xl bg-red-600 px-4 font-bold text-white'} onClick={start}>
+        {cancelled ? 'Retry refunds and emails' : 'Cancel game…'}
+      </button>
+
+      <Modal open={open} onClose={() => !busy && setOpen(false)} title={result ? 'Done' : cancelled ? 'Retry refunds and emails' : `Cancel ${title || 'this game'}?`}>
+        {result ? (
+          <div className="space-y-3 text-sm">
+            <ul className="space-y-1">
+              <li>{result.refunded_orders} order{result.refunded_orders === 1 ? '' : 's'} refunded ({formatMoney(result.refunded_cents)})</li>
+              <li>{result.tickets_voided} ticket{result.tickets_voided === 1 ? '' : 's'} cancelled</li>
+              <li>{result.emails_sent} email{result.emails_sent === 1 ? '' : 's'} sent</li>
+            </ul>
+            {result.box_office_orders > 0 && (
+              <p className="rounded-xl bg-amber-50 p-3 text-amber-900">
+                {result.box_office_orders} box office order{result.box_office_orders === 1 ? ' was' : 's were'} paid in person. Those fans were told you'll contact them, so
+                please return their money and record it with Refund on the Orders page.
+              </p>
+            )}
+            {result.failed.length > 0 && (
+              <div className="rounded-xl bg-red-50 p-3 text-red-800">
+                <p className="font-semibold">{result.failed.length} refund{result.failed.length === 1 ? '' : 's'} didn't go through:</p>
+                <ul className="mt-1 list-disc pl-5">
+                  {result.failed.slice(0, 10).map((f) => <li key={f.order_id}>Order #{f.order_number ?? '?'}: {f.error}</li>)}
+                </ul>
+                <p className="mt-1">Those fans haven't been emailed yet. Use Retry to try again.</p>
+              </div>
+            )}
+            {result.email_failures > 0 && <p className="rounded-xl bg-amber-50 p-3 text-amber-900">{result.email_failures} email{result.email_failures === 1 ? '' : 's'} couldn't be sent. Retry later to send them.</p>}
+            <button className="btn-primary w-full" onClick={() => setOpen(false)}>Close</button>
+          </div>
+        ) : !preview ? (
+          error ? <ErrorNote error={error} /> : <Spinner label="Checking orders…" />
+        ) : (
+          <div className="space-y-3 text-sm">
+            <ul className="space-y-1">
+              <li><strong>{preview.orders_to_refund}</strong> online order{preview.orders_to_refund === 1 ? '' : 's'} refunded in full: <strong>{formatMoney(preview.refund_cents)}</strong> from your Stripe balance</li>
+              <li><strong>{preview.tickets_to_void}</strong> ticket{preview.tickets_to_void === 1 ? '' : 's'} cancelled</li>
+              {preview.season_and_member_orders > 0 && <li>{preview.season_and_member_orders} season ticket, membership or complimentary holder{preview.season_and_member_orders === 1 ? '' : 's'} told this game is off (no refund)</li>}
+              {preview.box_office_orders > 0 && <li>{preview.box_office_orders} box office order{preview.box_office_orders === 1 ? '' : 's'} to repay yourself</li>}
+            </ul>
+            {!cancelled && (
+              <>
+                <Field label="Message to fans (optional)" hint="Included in the email, for example the reason or a new date.">
+                  <textarea className="input min-h-[80px] py-2" maxLength={1000} value={message} onChange={(e) => setMessage(e.target.value)} />
+                </Field>
+                <label className="flex items-start gap-2">
+                  <input type="checkbox" className="mt-0.5 h-5 w-5 accent-brand" checked={sure} onChange={(e) => setSure(e.target.checked)} />
+                  <span>I understand this refunds these fans and cancels every ticket for this game, and can't be undone.</span>
+                </label>
+              </>
+            )}
+            <ErrorNote error={error} />
+            <div className="flex gap-2">
+              <button className="btn-outline flex-1" disabled={busy} onClick={() => setOpen(false)}>{cancelled ? 'Close' : 'Keep game'}</button>
+              <button
+                className="min-h-[44px] flex-1 rounded-xl bg-red-600 px-4 font-bold text-white disabled:opacity-50"
+                disabled={busy || (!cancelled && !sure)}
+                onClick={run}
+              >
+                {busy ? 'Working… keep this open' : cancelled ? 'Retry' : 'Cancel game and refund'}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </section>
   )
 }
