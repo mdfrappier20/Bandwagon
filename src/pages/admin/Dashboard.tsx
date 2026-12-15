@@ -14,7 +14,7 @@ export default function Dashboard() {
       supabase.from('orders').select('game_id, total_cents, refunded_cents, status').eq('club_id', clubId).in('status', ['paid', 'partially_refunded', 'refunded']),
       supabase.from('games').select('id, title, starts_at, status').eq('club_id', clubId).order('starts_at'),
       supabase.from('ticket_products').select('game_id, sold_count').eq('club_id', clubId),
-      supabase.from('club_billing').select('stripe_charges_enabled, fee_mode, fee_waived, platform_fee_bps').eq('club_id', clubId).maybeSingle(),
+      supabase.from('club_billing').select('stripe_charges_enabled, stripe_payouts_enabled, fee_mode, fee_waived, platform_fee_bps').eq('club_id', clubId).maybeSingle(),
       supabase.from('club_settings').select('timezone').eq('club_id', clubId).maybeSingle(),
     ])
     const err = orders.error || games.error || products.error
@@ -42,7 +42,7 @@ export default function Dashboard() {
       {/* Large shortcut to the scanner on phones */}
       <Link to="/scan" className="btn-accent w-full py-4 text-lg sm:hidden">Scan tickets</Link>
 
-      {billing && !billing.stripe_charges_enabled && (
+      {billing && !(billing.stripe_charges_enabled && billing.stripe_payouts_enabled) && (
         <div className="card flex flex-col gap-2 border-amber-300 bg-amber-50 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="font-bold">Connect Stripe to start selling</p>

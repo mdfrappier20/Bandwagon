@@ -27,7 +27,7 @@ function useProgress(clubId: string, refreshKey: string) {
       const [c, s, b, teams, tickets, season, plans, promos, venues, sponsors, clubLinks] = await Promise.all([
         supabase.from('clubs').select('sport, logo_path, header_image_path').eq('id', clubId).maybeSingle(),
         supabase.from('club_settings').select('*').eq('club_id', clubId).maybeSingle(),
-        supabase.from('club_billing').select('stripe_charges_enabled').eq('club_id', clubId).maybeSingle(),
+        supabase.from('club_billing').select('stripe_charges_enabled, stripe_payouts_enabled').eq('club_id', clubId).maybeSingle(),
         count('club_teams'),
         count('club_ticket_types'),
         count('season_passes'),
@@ -49,7 +49,7 @@ function useProgress(clubId: string, refreshKey: string) {
         branding: [filled(club, ['logo_path', 'header_image_path']), 2],
         social: [SOCIALS.filter((x) => (links[x.key] ?? '').trim() !== '').length + (set?.website_url ? 1 : 0), SOCIALS.length + 1],
         integrations: [filled(set, adKeys), adKeys.length],
-        payments: [(b.data as any)?.stripe_charges_enabled ? 1 : 0, 1],
+        payments: [(b.data as any)?.stripe_charges_enabled && (b.data as any)?.stripe_payouts_enabled ? 1 : 0, 1],
         teams: teams.count ?? 0,
         tickets: tickets.count ?? 0,
         season: season.count ?? 0,
@@ -317,7 +317,7 @@ function Payments() {
   // After returning from Stripe's onboarding, pick up the new status automatically.
   useEffect(() => {
     const acct = data?.billing?.stripe_account_id
-    if (acct && !data?.billing?.stripe_charges_enabled) {
+    if (acct && (!data?.billing?.stripe_charges_enabled || !data?.billing?.stripe_payouts_enabled)) {
       callFn('stripe-connect', { club_id: clubId, action: 'refresh', return_url: window.location.href })
         .then(() => reload())
         .catch(() => {
@@ -342,10 +342,10 @@ function Payments() {
     setBusy(true)
     setError(null)
     try {
-      const r = await callFn<{ url?: string; charges_enabled?: boolean; status?: string; details?: string[] }>('stripe-connect', { club_id: clubId, action, return_url: window.location.origin + '/admin/settings?tab=payments' })
+      const r = await callFn<{ url?: string; charges_enabled?: boolean; payouts_enabled?: boolean; status?: string; payouts_status?: string; details?: string[] }>('stripe-connect', { club_id: clubId, action, return_url: window.location.origin + '/admin/settings?tab=payments' })
       if (r.url) window.location.href = r.url
       else {
-        if (action === 'refresh' && !r.charges_enabled) setError(`Stripe says card payments are "${r.status ?? 'unknown'}"${r.details?.length ? ` (${r.details.join(', ')})` : ''}. Finish any remaining steps, then refresh again.`)
+        if (action === 'refresh' && (!r.charges_enabled || !r.payouts_enabled)) setError(`Stripe says card payments are "${r.status ?? 'unknown'}" and payouts are "${r.payouts_status ?? 'unknown'}"${r.details?.length ? ` (${r.details.join(', ')})` : ''}. Both must be active before you can sell. Finish any remaining steps, then refresh again.`)
         reload()
       }
     } catch (e: any) {
@@ -358,8 +358,10 @@ function Payments() {
     <div className="space-y-4">
       <div className="card space-y-3">
         <h2 className="h2">Stripe</h2>
-        {b.stripe_charges_enabled ? (
-          <p className="font-semibold text-green-700">✓ Connected. You can take card payments.</p>
+        {b.stripe_charges_enabled && b.stripe_payouts_enabled ? (
+          <p className="font-semibold text-green-700">✓ Connected. You can take card payments and receive payouts.</p>
+        ) : b.stripe_charges_enabled ? (
+          <p className="text-slate-600">Card payments are on, but Stripe hasn't switched on payouts yet. You can't sell until it does. Continue Stripe setup to finish.</p>
         ) : b.stripe_account_id ? (
           <p className="text-slate-600">Stripe setup isn't finished yet. Continue to add the remaining details.</p>
         ) : (
@@ -367,7 +369,7 @@ function Payments() {
         )}
         <ErrorNote error={error} />
         <div className="flex flex-wrap gap-2">
-          {!b.stripe_charges_enabled && <button className="btn-primary" disabled={busy} onClick={() => connect('onboard')}>{b.stripe_account_id ? 'Continue Stripe setup' : 'Connect Stripe'}</button>}
+          {!(b.stripe_charges_enabled && b.stripe_payouts_enabled) && <button className="btn-primary" disabled={busy} onClick={() => connect('onboard')}>{b.stripe_account_id ? 'Continue Stripe setup' : 'Connect Stripe'}</button>}
           {b.stripe_account_id && <button className="btn-outline" disabled={busy} onClick={() => connect('refresh')}>Refresh status</button>}
         </div>
       </div>

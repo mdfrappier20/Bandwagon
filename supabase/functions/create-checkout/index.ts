@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { CHECKOUT_POLICY_VERSION, checkoutTermsText, type CheckoutKind } from '../_shared/checkoutTerms.ts'
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -43,6 +44,33 @@ function registerWalletDomain(key: string, account: string, origin: string) {
   }).catch(() => undefined)
 }
 
+function clientIp(req: Request): string {
+  const fwd = req.headers.get('x-forwarded-for')
+  return (fwd ? fwd.split(',')[0] : req.headers.get('cf-connecting-ip') ?? req.headers.get('x-real-ip') ?? '').trim().slice(0, 64)
+}
+
+const V2_VERSION = '2026-11-18.endive'
+// Asks Stripe directly whether the club can take card payments AND receive payouts, and keeps our copy in step.
+// If Stripe can't be reached, falls back to the last status we stored.
+async function sellingStatus(key: string, clubId: string, billing: any): Promise<{ charges: boolean; payouts: boolean }> {
+  try {
+    const res = await fetch(`https://api.stripe.com/v2/core/accounts/${billing.stripe_account_id}?include=configuration.merchant`, {
+      headers: { Authorization: `Bearer ${key}`, 'Stripe-Version': V2_VERSION },
+    })
+    const a = await res.json()
+    const caps = a?.configuration?.merchant?.capabilities
+    if (!res.ok || !caps) throw new Error('no capabilities')
+    const charges = caps.card_payments?.status === 'active'
+    const payouts = caps.stripe_balance?.payouts?.status === 'active'
+    if (charges !== !!billing.stripe_charges_enabled || payouts !== !!billing.stripe_payouts_enabled) {
+      await admin.from('club_billing').update({ stripe_charges_enabled: charges, stripe_payouts_enabled: payouts }).eq('club_id', clubId)
+    }
+    return { charges, payouts }
+  } catch {
+    return { charges: !!billing.stripe_charges_enabled, payouts: !!billing.stripe_payouts_enabled }
+  }
+}
+
 // All amounts and fees are calculated here, never in the browser.
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
@@ -51,10 +79,17 @@ Deno.serve(async (req) => {
     const stripeKey = Deno.env.get('STRIPE_SECRET_KEY')
     if (!stripeKey) throw new HttpError(503, 'Payments are not switched on yet.')
 
-    const { game_id, lines, return_url, season_pass_id, membership_plan_id, embedded, promo_code, donation_club_id, donation_cents } = await req.json()
+    const { game_id, lines, return_url, season_pass_id, membership_plan_id, embedded, promo_code, donation_club_id, donation_cents, consent } = await req.json()
     const isDonation = !!donation_club_id
     const isSeason = !!season_pass_id
     const isMember = !!membership_plan_id
+    const kind: CheckoutKind = isDonation ? 'donation' : isMember ? 'membership' : isSeason ? 'season_pass' : 'tickets'
+
+    // No payment without the checkout agreement ticked, on the current version of the wording.
+    if (consent?.agreed !== true) throw new HttpError(400, 'Please tick the box to agree to the Terms and refund policy before paying.')
+    if (consent?.policy_version !== CHECKOUT_POLICY_VERSION) throw new HttpError(409, 'Our terms have been updated. Please reload the page and try again.')
+    let eventName = ''
+    let eventDate = ''
     let clubId: string
     let label: string
     let subtotal = 0
@@ -71,6 +106,7 @@ Deno.serve(async (req) => {
       if (amt > 1_000_000) throw new HttpError(400, 'For gifts over $10,000, please contact the club directly.')
       clubId = club.id
       label = club.name
+      eventName = `Donation to ${club.name}`
       subtotal = amt
       items.push({ id: club.id, name: 'Donation', qty: 1, price: amt })
     } else if (isMember) {
@@ -86,6 +122,7 @@ Deno.serve(async (req) => {
       if (have?.length) throw new HttpError(400, "You're already a member. You can manage it from the club page.")
       clubId = plan.club_id
       label = (plan as any).clubs?.name ?? 'Membership'
+      eventName = `${plan.name} membership`
       subtotal = plan.price_cents
       items.push({ id: plan.id, name: plan.name, qty: 1, price: plan.price_cents })
     } else if (isSeason) {
@@ -102,6 +139,7 @@ Deno.serve(async (req) => {
         throw new HttpError(400, "This season ticket isn't on sale right now.")
       clubId = pass.club_id
       label = (pass as any).clubs?.name ?? 'Season ticket'
+      eventName = `${pass.name} season ticket`
       subtotal = pass.price_cents
       items.push({ id: pass.id, name: pass.name, qty: 1, price: pass.price_cents })
     } else {
@@ -113,10 +151,12 @@ Deno.serve(async (req) => {
       wanted.set(l.product_id, (wanted.get(l.product_id) ?? 0) + qty)
     }
 
-    const { data: game } = await admin.from('games').select('id, title, status, club_id, clubs(name, status)').eq('id', game_id).maybeSingle()
+    const { data: game } = await admin.from('games').select('id, title, status, club_id, starts_at, clubs(name, status)').eq('id', game_id).maybeSingle()
     if (!game || game.status !== 'on_sale' || (game as any).clubs?.status !== 'active') throw new HttpError(400, "Tickets for this game aren't on sale.")
     clubId = game.club_id
     label = game.title
+    eventName = game.title
+    eventDate = game.starts_at ?? ''
 
     const { data: products } = await admin
       .from('ticket_products')
@@ -156,7 +196,10 @@ Deno.serve(async (req) => {
     if (subtotal <= 0) throw new HttpError(400, 'Nothing to pay for this order.')
 
     const { data: billing } = await admin.from('club_billing').select('*').eq('club_id', clubId).single()
-    if (!billing?.stripe_account_id || !billing.stripe_charges_enabled) throw new HttpError(400, "This club hasn't finished setting up payments yet.")
+    if (!billing?.stripe_account_id) throw new HttpError(400, "This club hasn't finished setting up payments yet.")
+    // Clubs sell only when Stripe has switched on both card payments and payouts for their account.
+    const ready = await sellingStatus(stripeKey, clubId, billing)
+    if (!ready.charges || !ready.payouts) throw new HttpError(400, "This club hasn't finished setting up payments yet.")
     const { data: settings } = await admin.from('club_settings').select('currency').eq('club_id', clubId).maybeSingle()
     currency = settings?.currency ?? 'usd'
 
@@ -180,12 +223,34 @@ Deno.serve(async (req) => {
     const total = subtotal - (isMember ? 0 : discount) + bookingFee
     if (total < 50) throw new HttpError(400, 'The minimum online payment is $0.50.')
 
+    // Record the buyer's agreement before Stripe is involved. The row is linked to the order when payment completes.
+    const ip = clientIp(req)
+    const { data: consentRow, error: consentErr } = await admin
+      .from('checkout_consents')
+      .insert({
+        user_id: user.id,
+        buyer_email: user.email ?? null,
+        club_id: clubId,
+        kind,
+        target_id: isDonation ? clubId : isMember || isSeason ? items[0].id : game_id,
+        policy_version: CHECKOUT_POLICY_VERSION,
+        terms_text: checkoutTermsText(kind),
+        ip_address: ip || null,
+        user_agent: (req.headers.get('user-agent') ?? '').slice(0, 500) || null,
+      })
+      .select('id')
+      .single()
+    if (consentErr || !consentRow) throw new HttpError(500, 'Could not record your agreement. Please try again.')
+
     const origin = siteOrigin(return_url ?? '')
     const body = new URLSearchParams()
     body.set('mode', isMember ? 'subscription' : 'payment')
     // Cards (which include Apple Pay and Google Pay) and Link only. Buy-now-pay-later methods like Klarna cost clubs much more per sale.
     body.set('payment_method_types[0]', 'card')
     body.set('payment_method_types[1]', 'link')
+    // 3D Secure whenever the card's bank or Stripe's Radar asks for it. A successfully authenticated payment moves
+    // fraud chargeback liability to the card's bank.
+    body.set('payment_method_options[card][request_three_d_secure]', 'automatic')
     if (embedded) {
       // The payment form is shown inside Bandwagon's own page; the page moves on by itself when payment completes.
       body.set('ui_mode', 'embedded')
@@ -229,6 +294,8 @@ Deno.serve(async (req) => {
     } else if (platformFee > 0) body.set('payment_intent_data[application_fee_amount]', String(platformFee))
     // Card statements read "<CLUB>* BANDWAGON" for one-off purchases. Stripe shortens the club's own prefix to fit 22 characters.
     if (!isMember) body.set('payment_intent_data[statement_descriptor_suffix]', 'BANDWAGON')
+    // A plain description on the payment helps the club win "not recognized" disputes.
+    if (!isMember) body.set('payment_intent_data[description]', `${eventName || label}${eventDate ? ` · ${eventDate.slice(0, 10)}` : ''}`.slice(0, 1000))
     const meta: Record<string, string> = {
       club_id: clubId,
       kind: isDonation ? 'donation' : isMember ? 'membership' : isSeason ? 'season_pass' : 'tickets',
@@ -242,6 +309,14 @@ Deno.serve(async (req) => {
       fee_mode: billing.fee_mode,
       fee_waived: String(waived),
       fee_bps: String(billing.platform_fee_bps),
+      // For Radar and for dispute evidence. Ticket ids and the order number are added once the order exists.
+      buyer_email: (user.email ?? '').slice(0, 500),
+      buyer_ip: ip,
+      event_id: isDonation ? clubId : isMember || isSeason ? items[0].id : game_id,
+      event_name: eventName.slice(0, 500),
+      event_date: eventDate,
+      consent_id: consentRow.id,
+      policy_version: CHECKOUT_POLICY_VERSION,
     }
     for (const [k, v] of Object.entries(meta)) {
       body.set(`metadata[${k}]`, v)
@@ -263,7 +338,10 @@ Deno.serve(async (req) => {
     let session = await res.json()
     for (let attempt = 0; attempt < 4 && !res.ok; attempt++) {
       const msg = String(session?.error?.message ?? '')
-      if (msg.includes('statement_descriptor')) {
+      if (msg.includes('request_three_d_secure')) {
+        // Never block a sale over this: 'automatic' is also Stripe's default behaviour.
+        body.delete('payment_method_options[card][request_three_d_secure]')
+      } else if (msg.includes('statement_descriptor')) {
         body.delete('payment_intent_data[statement_descriptor_suffix]')
       } else if (msg.includes('allowed_payment_method_types')) {
         // Newer Stripe API versions renamed the card-and-Link-only setting.
@@ -280,6 +358,7 @@ Deno.serve(async (req) => {
       session = await res.json()
     }
     if (!res.ok) throw new HttpError(502, session?.error?.message ?? 'Stripe could not start the payment.')
+    await admin.from('checkout_consents').update({ checkout_session_id: session.id }).eq('id', consentRow.id)
     if (embedded) {
       registerWalletDomain(stripeKey, billing.stripe_account_id, origin)
       return json({ client_secret: session.client_secret, session_id: session.id, account: billing.stripe_account_id, ui_mode: uiMode })

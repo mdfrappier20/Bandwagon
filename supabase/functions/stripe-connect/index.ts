@@ -68,13 +68,19 @@ Deno.serve(async (req) => {
       if (!account) throw new HttpError(400, 'Stripe is not connected yet.')
       let a = await stripeV2(`/core/accounts/${account}?include=configuration.merchant`, key)
       if (!a?.configuration?.merchant) a = await stripeV2(`/core/accounts/${account}?include[]=configuration.merchant`, key)
+      // A club can sell only when Stripe has switched on both card payments and payouts.
       const cap = a?.configuration?.merchant?.capabilities?.card_payments
+      const pay = a?.configuration?.merchant?.capabilities?.stripe_balance?.payouts
       const enabled = cap?.status === 'active'
-      await admin.from('club_billing').update({ stripe_charges_enabled: enabled }).eq('club_id', club_id)
+      const payouts = pay?.status === 'active'
+      await admin.from('club_billing').update({ stripe_charges_enabled: enabled, stripe_payouts_enabled: payouts }).eq('club_id', club_id)
+      const why = (c: any) => (c?.status_details ?? []).map((d: any) => d.code ?? d.resolution ?? '').filter(Boolean)
       return json({
         charges_enabled: enabled,
+        payouts_enabled: payouts,
         status: cap?.status ?? 'unknown',
-        details: (cap?.status_details ?? []).map((d: any) => d.code ?? d.resolution ?? '').filter(Boolean),
+        payouts_status: pay?.status ?? 'unknown',
+        details: [...why(cap), ...why(pay)],
       })
     }
 

@@ -50,12 +50,13 @@ Key rules enforced in the database:
 
 - `STRIPE_SECRET_KEY`: your platform's Stripe secret key (use a test key first)
 - `STRIPE_WEBHOOK_SECRET`: from the Stripe webhook below
+- `REFUND_PLATFORM_FEE` (optional): leave unset to keep Bandwagon's fee when a club refunds; set to `true` to hand it back in proportion
 - `SITE_URL`: the live web address of the app, e.g. `https://app.example.com`
 
 ### Stripe setup
 
 1. Create a Stripe account, turn on **Connect**, and use test mode.
-2. Add a webhook endpoint for **events on connected accounts**: `https://clloiwyeuziqpeqoiqtj.supabase.co/functions/v1/stripe-webhook`, listening to `checkout.session.completed` and `account.updated`. Copy its signing secret into `STRIPE_WEBHOOK_SECRET`.
+2. Add a webhook endpoint for **events on connected accounts**: `https://clloiwyeuziqpeqoiqtj.supabase.co/functions/v1/stripe-webhook`, listening to `checkout.session.completed`, `invoice.paid`, `customer.subscription.updated`, `customer.subscription.deleted`, `refund.created`, `refund.updated`, `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed` and `account.updated`. Copy its signing secret into `STRIPE_WEBHOOK_SECRET`. A dispute revokes the order's unused tickets straight away so they can't be scanned.
 3. Sign in as a club admin → Settings → Payments → **Connect Stripe**.
 
 ## Fees

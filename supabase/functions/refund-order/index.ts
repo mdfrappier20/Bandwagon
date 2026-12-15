@@ -22,8 +22,10 @@ async function caller(req: Request) {
   return data.user
 }
 
-// Full or partial refund. For online orders the money goes back through Stripe and Bandwagon's fee
-// is returned in proportion; the ledger gets a matching negative row.
+// Full or partial refund. Payments are direct charges on the club's own Stripe account, so the refund is paid from
+// the club's Stripe balance, never from Bandwagon's. (There is no transfer to reverse: reverse_transfer only applies to
+// destination charges.) Bandwagon keeps its platform fee on refunds, as the Terms make clubs responsible for the cost
+// of refunds they issue. Set the REFUND_PLATFORM_FEE secret to "true" to hand the fee back in proportion instead.
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   try {
@@ -42,6 +44,7 @@ Deno.serve(async (req) => {
     const { data: items } = await admin.from('order_items').select('item_type').eq('order_id', order_id)
     const isMembership = !!items?.some((i: any) => i.item_type === 'membership')
 
+    const returnFee = Deno.env.get('REFUND_PLATFORM_FEE') === 'true'
     let providerRefundId: string | null = null
     let subscriptionId: string | null = null
     if (order.order_type === 'online' && order.provider === 'stripe') {
@@ -66,10 +69,13 @@ Deno.serve(async (req) => {
       } else {
         body.set('payment_intent', order.provider_payment_id)
       }
-      if (order.platform_fee_cents > 0) body.set('refund_application_fee', 'true') // Stripe returns the fee in proportion
+      body.set('refund_application_fee', returnFee && order.platform_fee_cents > 0 ? 'true' : 'false')
+      // Same order, same amount already refunded so far, same request: Stripe returns the first refund instead of
+      // paying out twice (double-clicks, two admins at once, network retries).
+      const idemKey = `bw-refund-${order.id}-${order.refunded_cents}-${amount}`
       const res = await fetch('https://api.stripe.com/v1/refunds', {
         method: 'POST',
-        headers: { ...headers, 'Content-Type': 'application/x-www-form-urlencoded' },
+        headers: { ...headers, 'Content-Type': 'application/x-www-form-urlencoded', 'Idempotency-Key': idemKey },
         body,
       })
       const out = await res.json()
@@ -96,6 +102,7 @@ Deno.serve(async (req) => {
         reason: reason || null,
         provider_refund_id: providerRefundId,
         created_by: user.id,
+        skip_fee: !returnFee, // keep the ledger in step with what Stripe actually did with the fee
         void_all: !!void_all,
         void_ticket_ids: Array.isArray(void_ticket_ids) ? void_ticket_ids : [],
       },

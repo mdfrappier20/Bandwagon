@@ -77,6 +77,90 @@ async function recordStripeRefund(r: any) {
   }
 }
 
+async function stripeGet(account: string | undefined, path: string): Promise<any | null> {
+  const key = Deno.env.get('STRIPE_SECRET_KEY')
+  if (!key) return null
+  const headers: Record<string, string> = { Authorization: `Bearer ${key}` }
+  if (account) headers['Stripe-Account'] = account
+  const res = await fetch(`https://api.stripe.com/v1${path}`, { headers })
+  return res.ok ? await res.json() : null
+}
+
+// Once an order exists: attach the buyer's checkout agreement to it, and copy the order number and ticket ids onto
+// the Stripe payment so they are at hand as dispute evidence. Best effort; never fails the webhook.
+async function linkOrderEvidence(account: string | undefined, sessionId: string, orderId: string, paymentIntent: string | null) {
+  try {
+    await admin.from('checkout_consents').update({ order_id: orderId }).eq('checkout_session_id', sessionId).is('order_id', null)
+    const key = Deno.env.get('STRIPE_SECRET_KEY')
+    if (!key || !paymentIntent) return
+    const { data: o } = await admin.from('orders').select('order_number').eq('id', orderId).maybeSingle()
+    const { data: t } = await admin.from('tickets').select('id').eq('order_id', orderId)
+    const ids = (t ?? []).map((x: any) => x.id)
+    const body = new URLSearchParams()
+    body.set('metadata[order_id]', orderId)
+    if (o?.order_number != null) body.set('metadata[order_number]', String(o.order_number))
+    body.set('metadata[ticket_count]', String(ids.length))
+    let list = ''
+    for (const id of ids) if ((list ? list.length + 1 : 0) + id.length <= 500) list = list ? `${list},${id}` : id
+    if (list) body.set('metadata[ticket_ids]', list) // Stripe allows 500 characters; the full list is in the order
+    const headers: Record<string, string> = { Authorization: `Bearer ${key}`, 'Content-Type': 'application/x-www-form-urlencoded' }
+    if (account) headers['Stripe-Account'] = account
+    const res = await fetch(`https://api.stripe.com/v1/payment_intents/${paymentIntent}`, { method: 'POST', headers, body })
+    if (!res.ok) console.error('Could not add order details to payment', paymentIntent, await res.text())
+  } catch (e) {
+    console.error('linkOrderEvidence failed', e)
+  }
+}
+
+// A chargeback (or an early-warning inquiry) was opened, updated or closed. Record it and revoke the order's tickets
+// so they can't be used at the gate.
+async function handleDispute(account: string | undefined, d: any) {
+  const pi = typeof d.payment_intent === 'string' ? d.payment_intent : d.payment_intent?.id ?? null
+  const charge = typeof d.charge === 'string' ? d.charge : d.charge?.id ?? null
+  let orderId: string | null = null
+  let subscriptionId: string | null = null
+  if (pi) {
+    const { data: o } = await admin.from('orders').select('id').eq('provider', 'stripe').eq('provider_payment_id', pi).maybeSingle()
+    orderId = o?.id ?? null
+  }
+  if (!orderId && pi) {
+    // Membership orders are stored under their Stripe invoice id: find the invoice this payment paid.
+    const ip = await stripeGet(account, `/invoice_payments?payment[type]=payment_intent&payment[payment_intent]=${pi}&limit=1`)
+    let invoiceId: string | null = ip?.data?.[0]?.invoice ?? null
+    if (!invoiceId) invoiceId = (await stripeGet(account, `/payment_intents/${pi}`))?.invoice ?? null
+    if (invoiceId) {
+      const { data: o } = await admin.from('orders').select('id').eq('provider', 'stripe').eq('provider_payment_id', invoiceId).maybeSingle()
+      orderId = o?.id ?? null
+      const inv = await stripeGet(account, `/invoices/${invoiceId}`)
+      subscriptionId = inv?.subscription ?? inv?.parent?.subscription_details?.subscription ?? null
+    }
+  }
+  let clubId: string | null = null
+  if (!orderId && account) {
+    const { data: b } = await admin.from('club_billing').select('club_id').eq('stripe_account_id', account).maybeSingle()
+    clubId = b?.club_id ?? null
+  }
+  const { data: voided, error } = await admin.rpc('apply_dispute', {
+    p: {
+      provider_dispute_id: d.id,
+      order_id: orderId,
+      club_id: clubId,
+      subscription_id: subscriptionId,
+      stripe_account_id: account ?? null,
+      charge_id: charge,
+      payment_intent_id: pi,
+      amount_cents: Number(d.amount ?? 0),
+      currency: d.currency ?? null,
+      reason: d.reason ?? null,
+      status: String(d.status ?? 'needs_response'),
+      evidence_due_by: d.evidence_details?.due_by ? new Date(d.evidence_details.due_by * 1000).toISOString() : null,
+    },
+  })
+  if (error) throw new Error(`apply_dispute failed: ${error.message}`)
+  if (!orderId) console.error('Dispute with no matching order', d.id, pi)
+  else if (voided) console.log(`Dispute ${d.id}: revoked ${voided} ticket(s) on order ${orderId}`)
+}
+
 const statusOf = (st: string): string | null =>
   st === 'active' || st === 'trialing' ? 'active' : st === 'past_due' || st === 'unpaid' ? 'past_due' : st === 'canceled' ? 'cancelled' : st === 'incomplete_expired' ? 'expired' : null
 
@@ -161,7 +245,13 @@ Deno.serve(async (req) => {
       const s = event.data.object
       const m = s.metadata ?? {}
       if (s.mode === 'subscription' && m.kind === 'membership') {
-        if (s.payment_status === 'paid' && s.subscription) await syncMembership(event.account, s.subscription, s.invoice, s.customer_details?.email ?? s.customer_email, Number(s.total_details?.amount_discount ?? 0))
+        if (s.payment_status === 'paid' && s.subscription) {
+          await syncMembership(event.account, s.subscription, s.invoice, s.customer_details?.email ?? s.customer_email, Number(s.total_details?.amount_discount ?? 0))
+          if (s.invoice) {
+            const { data: o } = await admin.from('orders').select('id').eq('provider', 'stripe').eq('provider_payment_id', s.invoice).maybeSingle()
+            if (o?.id) await linkOrderEvidence(event.account, s.id, o.id, null)
+          }
+        }
       } else if (s.payment_status === 'paid' && m.kind === 'donation' && m.club_id && m.buyer_id) {
         const { data: profile } = await admin.from('profiles').select('full_name, email').eq('id', m.buyer_id).maybeSingle()
         const { data: donationId, error } = await admin.rpc('fulfill_donation', {
@@ -182,7 +272,10 @@ Deno.serve(async (req) => {
           },
         })
         if (error) throw new Error(`fulfill_donation failed: ${error.message}`)
-        if (donationId) await sendDonationEmail(donationId)
+        if (donationId) {
+          await linkOrderEvidence(event.account, s.id, donationId, s.payment_intent)
+          await sendDonationEmail(donationId)
+        }
       } else if (s.payment_status === 'paid' && m.kind === 'season_pass' && m.club_id && m.season_pass_id && m.buyer_id) {
         const { data: profile } = await admin.from('profiles').select('full_name, email').eq('id', m.buyer_id).maybeSingle()
         const { data: orderId, error } = await admin.rpc('fulfill_season_pass', {
@@ -209,7 +302,10 @@ Deno.serve(async (req) => {
           },
         })
         if (error) throw new Error(`fulfill_season_pass failed: ${error.message}`)
-        if (orderId) await sendTicketEmail(orderId)
+        if (orderId) {
+          await linkOrderEvidence(event.account, s.id, orderId, s.payment_intent)
+          await sendTicketEmail(orderId)
+        }
         if (s.amount_total !== Number(m.subtotal) - Number(m.discount ?? 0) + Number(m.booking_fee)) console.error('Amount mismatch on session', s.id)
       } else if (s.payment_status === 'paid' && m.club_id && m.game_id && m.buyer_id) {
         const parsed = String(m.lines)
@@ -243,7 +339,10 @@ Deno.serve(async (req) => {
           },
         })
         if (error) throw new Error(`fulfill_order failed: ${error.message}`)
-        if (orderId) await sendTicketEmail(orderId)
+        if (orderId) {
+          await linkOrderEvidence(event.account, s.id, orderId, s.payment_intent)
+          await sendTicketEmail(orderId)
+        }
         if (s.amount_total !== Number(m.subtotal) - Number(m.discount ?? 0) + Number(m.booking_fee)) console.error('Amount mismatch on session', s.id)
       }
     } else if (event.type === 'invoice.paid') {
@@ -254,9 +353,15 @@ Deno.serve(async (req) => {
       await syncMembership(event.account, event.data.object.id)
     } else if (event.type === 'refund.created' || event.type === 'refund.updated') {
       await recordStripeRefund(event.data.object)
+    } else if (event.type === 'charge.dispute.created' || event.type === 'charge.dispute.updated' || event.type === 'charge.dispute.closed') {
+      await handleDispute(event.account, event.data.object)
     } else if (event.type === 'account.updated') {
+      // A club can sell only while Stripe has both card payments and payouts switched on.
       const a = event.data.object
-      await admin.from('club_billing').update({ stripe_charges_enabled: !!a.charges_enabled }).eq('stripe_account_id', a.id)
+      await admin
+        .from('club_billing')
+        .update({ stripe_charges_enabled: !!a.charges_enabled, stripe_payouts_enabled: !!a.payouts_enabled })
+        .eq('stripe_account_id', a.id)
     }
 
     await admin.from('webhook_events').update({ processed_at: new Date().toISOString() }).eq('provider', 'stripe').eq('event_id', event.id)
