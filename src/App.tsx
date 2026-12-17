@@ -22,6 +22,7 @@ import CreateClub from './pages/admin/CreateClub'
 import Dashboard from './pages/admin/Dashboard'
 import { GamesList, GameEdit } from './pages/admin/Games'
 import Members from './pages/admin/Members'
+import Customers from './pages/admin/Customers'
 import Events from './pages/admin/Events'
 import CompImport from './pages/admin/CompImport'
 import Support from './pages/admin/Support'
@@ -85,6 +86,7 @@ export default function App() {
           <Route path="orders/:id" element={<OrderDetail />} />
           <Route path="events" element={<Events />} />
           <Route path="members" element={<Members />} />
+          <Route path="customers" element={<Customers />} />
           <Route path="support" element={<Support />} />
           <Route path="settings" element={<Settings />} />
         </Route>

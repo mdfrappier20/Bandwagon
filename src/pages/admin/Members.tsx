@@ -3,6 +3,8 @@ import { callFn, supabase } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
 import { fmtDate, formatMoney, DEFAULT_TZ } from '../../lib/format'
 import { csvStamp, downloadCsv } from '../../lib/csv'
+import { useTagMap, tagCounts } from '../../lib/customerTags'
+import { TagChips, TagModal } from '../../components/CustomerTags'
 import { Empty, ErrorNote, Field, Modal, SelectionBar, Spinner, Stat, useAsync } from '../../components/ui'
 
 const STATUS: Record<string, { label: string; cls: string }> = {
@@ -24,6 +26,10 @@ export default function Members() {
   const [detail, setDetail] = useState<any>(null)
   const [detailBusy, setDetailBusy] = useState(false)
   const [detailErr, setDetailErr] = useState<string | null>(null)
+  const [tagEmails, setTagEmails] = useState<string[] | null>(null)
+  const [tagFilter, setTagFilter] = useState('all')
+  const { map: tagMap, reload: reloadTags } = useTagMap(clubId)
+  const tagsOf = (m: any) => tagMap[String(m.email ?? '').toLowerCase()] ?? []
 
   const d = useAsync(async () => {
     const [m, s, lo] = await Promise.all([
@@ -43,7 +49,9 @@ export default function Members() {
   const active = members.filter((m) => m.status === 'active').length
   const stopping = members.filter((m) => m.status === 'active' && m.cancel_at_period_end).length
   const needle = q.trim().toLowerCase()
-  const rows = members.filter((m) => !needle || (m.full_name ?? '').toLowerCase().includes(needle) || (m.email ?? '').toLowerCase().includes(needle))
+  const rows = members
+    .filter((m) => !needle || (m.full_name ?? '').toLowerCase().includes(needle) || (m.email ?? '').toLowerCase().includes(needle) || tagsOf(m).some((t) => t.toLowerCase().includes(needle)))
+    .filter((m) => tagFilter === 'all' || tagsOf(m).some((t) => t.toLowerCase() === tagFilter.toLowerCase()))
 
   const rowIds = rows.map((m) => m.id as string)
   const allOn = rowIds.length > 0 && rowIds.every((id) => sel.has(id))
@@ -55,8 +63,8 @@ export default function Members() {
 
   function exportCsv(list: any[]) {
     downloadCsv(`members-${new Date().toISOString().slice(0, 10)}.csv`, [
-      ['Name', 'Email', 'Plan', 'Status', 'Joined', 'Renews or ends', 'Set to stop renewing'],
-      ...list.map((m) => [m.full_name, m.email, m.plan_name, m.status, csvStamp(m.started_at, tz), csvStamp(m.ends_at, tz), m.cancel_at_period_end ? 'Yes' : 'No']),
+      ['Name', 'Email', 'Plan', 'Status', 'Joined', 'Renews or ends', 'Set to stop renewing', 'Tags'],
+      ...list.map((m) => [m.full_name, m.email, m.plan_name, m.status, csvStamp(m.started_at, tz), csvStamp(m.ends_at, tz), m.cancel_at_period_end ? 'Yes' : 'No', tagsOf(m).join('; ')]),
     ])
   }
 
@@ -119,6 +127,7 @@ export default function Members() {
           <button className="btn-primary" onClick={() => run('refund')} disabled={busy}>{busy ? 'Refunding…' : `Refund ${formatMoney(refundTotal)}`}</button>
         </div>
       </Modal>
+      <TagModal open={tagEmails !== null} onClose={() => setTagEmails(null)} clubId={clubId} emails={tagEmails ?? []} map={tagMap} onDone={(t) => { setMsg(t); reloadTags() }} />
       <Modal open={!!detail} onClose={() => !detailBusy && setDetail(null)} title={detail?.full_name || detail?.email}>
         {detail && (() => {
           const st = STATUS[detail.status] ?? { label: detail.status, cls: 'bg-slate-100 text-slate-600' }
@@ -127,6 +136,10 @@ export default function Members() {
             <div className="space-y-3 text-sm">
               {detail.full_name && <p className="text-slate-500">{detail.email}</p>}
               <p><span className="font-semibold">{detail.plan_name}</span> <span className={`ml-1 rounded-full px-2.5 py-1 text-xs font-bold ${st.cls}`}>{st.label}</span></p>
+              <div className="flex flex-wrap items-center gap-2">
+                <TagChips tags={tagsOf(detail)} />
+                <button className="text-sm font-semibold text-brand underline" onClick={() => { const e = detail.email; setDetail(null); setTagEmails([e]) }}>{tagsOf(detail).length ? 'Edit tags' : 'Add tags'}</button>
+              </div>
               <p className="text-slate-600">Joined {fmtDate(detail.started_at, tz)}{detail.ends_at ? ` · ${detail.status === 'active' ? (detail.cancel_at_period_end ? 'Ends' : 'Renews') : 'Ended'} ${fmtDate(detail.ends_at, tz)}` : ''}</p>
               <ErrorNote error={detailErr} />
               {live && (
@@ -146,10 +159,19 @@ export default function Members() {
         <Empty title="No members yet">When fans join a membership, they appear here.</Empty>
       ) : (
         <>
-          <input className="input" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} />
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input className="input sm:max-w-xs" placeholder="Search name, email or tag" value={q} onChange={(e) => setQ(e.target.value)} />
+            {tagCounts(tagMap).length > 0 && (
+              <select className="input sm:max-w-[12rem]" aria-label="Customer tag" value={tagFilter} onChange={(e) => setTagFilter(e.target.value)}>
+                <option value="all">All tags</option>
+                {tagCounts(tagMap).map((t) => <option key={t.tag} value={t.tag}>{t.tag}</option>)}
+              </select>
+            )}
+          </div>
           {sel.size > 0 && (
             <SelectionBar count={sel.size} onClear={() => setSel(new Set())}>
               <button className="btn-outline" onClick={() => exportCsv(picked)}>Export</button>
+              <button className="btn-outline" onClick={() => { setMsg(null); setTagEmails(picked.map((m) => m.email).filter(Boolean)) }} disabled={picked.every((m) => !m.email)}>Tags</button>
                   <button className="btn-outline text-red-700" onClick={() => { setMsg(null); setConfirm(true) }} disabled={busy || refundable.length === 0}>Refund</button>
             </SelectionBar>
           )}
@@ -171,7 +193,7 @@ export default function Members() {
                   return (
                     <tr key={m.id} className="cursor-pointer hover:bg-slate-50" onClick={() => { setDetailErr(null); setDetail(m) }}>
                       <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${m.full_name || m.email}`} checked={sel.has(m.id)} onChange={() => toggle(m.id)} /></td>
-                      <td className="max-w-[16rem] px-3 py-2"><span className="block truncate font-medium">{m.full_name || m.email}</span>{m.full_name && <span className="block truncate text-xs text-slate-500">{m.email}</span>}</td>
+                      <td className="max-w-[16rem] px-3 py-2"><span className="block truncate font-medium">{m.full_name || m.email}</span>{m.full_name && <span className="block truncate text-xs text-slate-500">{m.email}</span>}<TagChips tags={tagsOf(m)} className="mt-1" /></td>
                       <td className="whitespace-nowrap px-3 py-2">{m.plan_name}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-slate-600">{fmtDate(m.started_at, tz)}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-slate-600">{m.ends_at ? `${m.status === 'active' ? (m.cancel_at_period_end ? 'Ends' : 'Renews') : 'Ended'} ${fmtDate(m.ends_at, tz)}` : '—'}</td>

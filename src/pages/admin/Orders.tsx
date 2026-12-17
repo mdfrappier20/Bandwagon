@@ -6,6 +6,8 @@ import { centsToDollars, dollarsToCents, fmtDate, fmtTime, formatMoney, DEFAULT_
 import { Empty, ErrorNote, Field, Modal, SelectionBar, Spinner, Stat, useAsync } from '../../components/ui'
 import { QR } from '../fan/Wallet'
 import { csvMoney, csvStamp, downloadCsv } from '../../lib/csv'
+import { useTagMap, tagCounts } from '../../lib/customerTags'
+import { TagChips, TagModal } from '../../components/CustomerTags'
 
 const TYPE_LABEL: Record<string, string> = { online: 'Online', box_office: 'Box office', comp: 'Complimentary' }
 export const COMP_REASONS = ['Away', 'Competition', 'Director', 'League', 'Media', 'Player', 'Scout', 'Sponsor', 'Staff', 'Other']
@@ -23,6 +25,9 @@ export function OrdersList() {
   const [refunding, setRefunding] = useState(false)
   const [refundMsg, setRefundMsg] = useState<string | null>(null)
   const [refundReason, setRefundReason] = useState('')
+  const [tagFilter, setTagFilter] = useState('all')
+  const [tagOpen, setTagOpen] = useState(false)
+  const { map: tagMap, reload: reloadTags } = useTagMap(clubId)
 
   const d = useAsync(async () => {
     const [orders, settings, names] = await Promise.all([
@@ -48,7 +53,8 @@ export function OrdersList() {
   const revenue = live.reduce((s: number, o: any) => s + o.total_cents - o.refunded_cents, 0)
   const rows = orders
     .filter((o: any) => type === 'all' || o.order_type === type)
-    .filter((o: any) => !q || String(o.order_number) === q.replace('#', '') || (o.buyer_email ?? '').toLowerCase().includes(q.toLowerCase()) || (o.buyer_name ?? '').toLowerCase().includes(q.toLowerCase()))
+    .filter((o: any) => tagFilter === 'all' || (tagMap[String(o.buyer_email ?? '').toLowerCase()] ?? []).some((t) => t.toLowerCase() === tagFilter.toLowerCase()))
+    .filter((o: any) => !q || String(o.order_number) === q.replace('#', '') || (o.buyer_email ?? '').toLowerCase().includes(q.toLowerCase()) || (o.buyer_name ?? '').toLowerCase().includes(q.toLowerCase()) || (tagMap[String(o.buyer_email ?? '').toLowerCase()] ?? []).some((t) => t.toLowerCase().includes(q.toLowerCase())))
 
   async function exportCsv(ids?: string[]) {
     setExporting(true)
@@ -69,7 +75,7 @@ export function OrdersList() {
       }
       const nm: Record<string, string> = {}
       for (const o of orders as any[]) if (o.buyer_name) nm[o.order_number] = o.buyer_name
-      const header = ['Order number', 'Date', 'Type', 'Status', 'Name', 'Email', 'Game', 'Items', 'Currency', 'Subtotal', 'Booking fee', 'Platform fee', 'Total', 'Refunded', 'Comp reason', 'Note']
+      const header = ['Order number', 'Date', 'Type', 'Status', 'Name', 'Email', 'Game', 'Items', 'Currency', 'Subtotal', 'Booking fee', 'Platform fee', 'Total', 'Refunded', 'Comp reason', 'Note', 'Tags']
       const rows = all.map((o) => [
         o.order_number,
         csvStamp(o.created_at, tz),
@@ -87,6 +93,7 @@ export function OrdersList() {
         csvMoney(o.refunded_cents),
         o.comp_reason,
         o.payment_note,
+        (tagMap[String(o.buyer_email ?? '').toLowerCase()] ?? []).join('; '),
       ])
       downloadCsv(`orders-${new Date().toISOString().slice(0, 10)}.csv`, [header, ...rows])
     } catch (e: any) {
@@ -100,6 +107,7 @@ export function OrdersList() {
   const picked = orders.filter((o: any) => sel.has(o.id))
   const refundable = picked.filter((o: any) => o.status !== 'cancelled' && o.status !== 'refunded' && o.total_cents - o.refunded_cents > 0)
   const refundTotal = refundable.reduce((n: number, o: any) => n + o.total_cents - o.refunded_cents, 0)
+  const pickedEmails = [...new Set(picked.map((o: any) => String(o.buyer_email ?? '').toLowerCase()).filter(Boolean))] as string[]
   const toggle = (id: string) => setSel((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n })
   const toggleAll = () => setSel((p) => { const n = new Set(p); rowIds.forEach((id: string) => (allOn ? n.delete(id) : n.add(id))); return n })
 
@@ -135,6 +143,7 @@ export function OrdersList() {
         </div>
       </div>
       <ErrorNote error={exportError} />
+      <TagModal open={tagOpen} onClose={() => setTagOpen(false)} clubId={clubId} emails={pickedEmails} map={tagMap} onDone={(m) => { setRefundMsg(m); reloadTags() }} />
       {refundMsg && <p className="rounded-lg bg-slate-100 p-3 text-sm" role="status">{refundMsg}</p>}
       <Modal open={confirmRefund} onClose={() => !refunding && setConfirmRefund(false)} title="Refund selected orders?">
         <p className="text-sm">This refunds the remaining balance on <b>{refundable.length}</b> order{refundable.length === 1 ? '' : 's'} ({formatMoney(refundTotal)} in total), cancels their tickets, and emails each buyer. Card payments go back through Stripe and Bandwagon's fee is returned. This can't be undone.</p>
@@ -150,11 +159,17 @@ export function OrdersList() {
         <Stat label="Orders" value={live.length} />
       </div>
       <div className="flex flex-col gap-2 sm:flex-row">
-        <input className="input sm:max-w-xs" placeholder="Search name, email or order number" aria-label="Search orders" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="input sm:max-w-xs" placeholder="Search name, email, tag or order number" aria-label="Search orders" value={q} onChange={(e) => setQ(e.target.value)} />
         <select className="input sm:max-w-[12rem]" aria-label="Order type" value={type} onChange={(e) => setType(e.target.value)}>
           <option value="all">All types</option>
           {Object.entries(TYPE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
+        {tagCounts(tagMap).length > 0 && (
+          <select className="input sm:max-w-[12rem]" aria-label="Customer tag" value={tagFilter} onChange={(e) => setTagFilter(e.target.value)}>
+            <option value="all">All tags</option>
+            {tagCounts(tagMap).map((t) => <option key={t.tag} value={t.tag}>{t.tag}</option>)}
+          </select>
+        )}
       </div>
       {rows.length === 0 ? (
         <Empty title="No orders yet" />
@@ -163,6 +178,7 @@ export function OrdersList() {
           {sel.size > 0 && (
             <SelectionBar count={sel.size} onClear={() => setSel(new Set())}>
               <button className="btn-outline" onClick={() => exportCsv([...sel])} disabled={exporting}>Export</button>
+              <button className="btn-outline" onClick={() => { setRefundMsg(null); setTagOpen(true) }} disabled={pickedEmails.length === 0}>Tags</button>
               <button className="btn-outline text-red-700" onClick={() => { setRefundMsg(null); setConfirmRefund(true) }} disabled={refundable.length === 0}>Refund</button>
             </SelectionBar>
           )}
@@ -187,7 +203,7 @@ export function OrdersList() {
                     <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select order ${o.order_number}`} checked={sel.has(o.id)} onChange={() => toggle(o.id)} /></td>
                     <td className="whitespace-nowrap px-3 py-2 font-bold"><Link to={`/admin/orders/${o.id}`} onClick={(e) => e.stopPropagation()} className="hover:underline">#{o.order_number}</Link></td>
                     <td className="whitespace-nowrap px-3 py-2 text-slate-600">{fmtDate(o.created_at, tz)}<span className="block text-xs text-slate-400">{fmtTime(o.created_at, tz)}</span></td>
-                    <td className="max-w-[14rem] px-3 py-2"><span className="block truncate font-medium">{o.buyer_name ?? '—'}</span><span className="block truncate text-xs text-slate-500">{o.buyer_email ?? ''}</span></td>
+                    <td className="max-w-[14rem] px-3 py-2"><span className="block truncate font-medium">{o.buyer_name ?? '—'}</span><span className="block truncate text-xs text-slate-500">{o.buyer_email ?? ''}</span><TagChips tags={tagMap[String(o.buyer_email ?? '').toLowerCase()]} className="mt-1" /></td>
                     <td className="whitespace-nowrap px-3 py-2">{TYPE_LABEL[o.order_type] ?? o.order_type}</td>
                     <td className="max-w-[12rem] truncate px-3 py-2">{o.games?.title ?? '—'}</td>
                     <td className="max-w-[16rem] truncate px-3 py-2 text-slate-600">{itemsText(o)}</td>
@@ -229,6 +245,9 @@ export function OrderDetail() {
   const [error, setError] = useState<string | null>(null)
   const [qrTicket, setQrTicket] = useState<any>(null)
   const [cancelMember, setCancelMember] = useState(true)
+  const { activeClub: detailClub } = useAuth()
+  const { map: detailTags, reload: reloadDetailTags } = useTagMap(detailClub!.club_id)
+  const [tagOpen, setTagOpen] = useState(false)
 
   const d = useAsync(async () => {
     const [o, t, r] = await Promise.all([
@@ -295,6 +314,14 @@ export function OrderDetail() {
           <p><span className="text-slate-500">Item</span> <strong>{isMembership ? 'Membership' : isSeason ? 'Season ticket' : 'Order'}</strong></p>
         )}
         <p><span className="text-slate-500">Customer</span> <strong>{order.buyer_email ?? '—'}</strong></p>
+        {order.buyer_email && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-slate-500">Tags</span>
+            <TagChips tags={detailTags[order.buyer_email.toLowerCase()]} />
+            <button className="text-sm font-semibold text-brand underline" onClick={() => setTagOpen(true)}>{(detailTags[order.buyer_email.toLowerCase()] ?? []).length ? 'Edit' : 'Add tags'}</button>
+            <TagModal open={tagOpen} onClose={() => setTagOpen(false)} clubId={detailClub!.club_id} emails={[order.buyer_email]} map={detailTags} onDone={() => reloadDetailTags()} />
+          </div>
+        )}
         {order.comp_reason && <p><span className="text-slate-500">Comp reason</span> <strong>{order.comp_reason}</strong></p>}
         {order.payment_note && <p><span className="text-slate-500">Payment note</span> <strong>{order.payment_note}</strong></p>}
         <ul className="divide-y divide-slate-100 pt-2">
