@@ -102,11 +102,11 @@ export function GamesList() {
           d.reload()
         }}
       />
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
         <input className="input sm:max-w-xs" placeholder="Search games" aria-label="Search games" value={q} onChange={(e) => setQ(e.target.value)} />
-        <div className="grid grid-cols-4 gap-1.5 sm:flex sm:gap-2">
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
           {(['upcoming', 'past', 'all', 'cancelled'] as const).map((k) => (
-            <button key={k} onClick={() => setFilter(k)} className={`${filter === k ? 'btn-primary' : 'btn-outline'} min-w-0 !px-2 text-sm capitalize sm:!px-4 sm:text-base`}>{k}</button>
+            <button key={k} onClick={() => setFilter(k)} className={`${filter === k ? 'btn-primary' : 'btn-outline'} shrink-0 whitespace-nowrap capitalize`}>{k}</button>
           ))}
         </div>
       </div>
