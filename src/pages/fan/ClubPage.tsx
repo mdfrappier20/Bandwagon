@@ -479,7 +479,9 @@ function DonateTab({ clubId, clubName, clubSlug, settings }: { clubId: string; c
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const checkOffered = !!settings?.donation_check_on && !!settings?.donation_check_payee && !!settings?.donation_check_address
-  const [how, setHow] = useState<'online' | 'check'>('online')
+  // When the club offers checks, that is shown first (the club keeps the full amount).
+  const [how, setHow] = useState<'online' | 'check'>(checkOffered ? 'check' : 'online')
+  useEffect(() => { setHow(checkOffered ? 'check' : 'online') }, [checkOffered])
 
   const customCents = custom.trim() === '' ? null : Math.round(parseFloat(custom.replace(/[^0-9.]/g, '')) * 100)
   const cents = customCents !== null ? customCents : picked
@@ -506,8 +508,8 @@ function DonateTab({ clubId, clubName, clubSlug, settings }: { clubId: string; c
       {settings?.donation_message && <p className="whitespace-pre-line text-slate-700">{settings.donation_message}</p>}
       {checkOffered && (
         <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="How would you like to give?">
-          <button type="button" role="tab" aria-selected={how === 'online'} className={how === 'online' ? 'btn-primary' : 'btn-outline'} onClick={() => setHow('online')}>Give online</button>
           <button type="button" role="tab" aria-selected={how === 'check'} className={how === 'check' ? 'btn-primary' : 'btn-outline'} onClick={() => setHow('check')}>Pay by check</button>
+          <button type="button" role="tab" aria-selected={how === 'online'} className={how === 'online' ? 'btn-primary' : 'btn-outline'} onClick={() => setHow('online')}>Give online</button>
         </div>
       )}
       {how === 'check' && checkOffered ? (
