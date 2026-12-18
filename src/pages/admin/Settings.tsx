@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { callFn, publicImage, supabase, uploadClubImage } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
-import { DEFAULT_TZ, TIME_ZONES, centsToDollars, dollarsToCents, formatMoney } from '../../lib/format'
+import { DEFAULT_TZ, TIME_ZONES, centsToDollars, dollarsToCents, formatMoney, localInputToUtc, utcToLocalInput } from '../../lib/format'
 import { SOCIALS, normalizeSocial, safeWebsite, type SocialKey } from '../../lib/social'
 import { BrandPreview, ColorField, ImagePicker } from '../../components/Branding'
 import { FACILITIES } from '../../lib/venue'
@@ -978,6 +978,7 @@ interface SeasonRow {
   validUntil: string
   savedUntil?: string
   createdAt?: string
+  saleStarts: string
 }
 
 /** Season ticket options grouped by the year they were added to the year they expire, newest first.
@@ -1006,6 +1007,7 @@ function SeasonTickets() {
   const { activeClub } = useAuth()
   const clubId = activeClub!.club_id
   const [onSale, setOnSale] = useState<boolean | null>(null)
+  const [tz, setTz] = useState(DEFAULT_TZ)
   const [rows, setRows] = useState<SeasonRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
@@ -1013,11 +1015,13 @@ function SeasonTickets() {
   useEffect(() => {
     ;(async () => {
       const [s, p] = await Promise.all([
-        supabase.from('club_settings').select('season_tickets_on_sale').eq('club_id', clubId).maybeSingle(),
+        supabase.from('club_settings').select('season_tickets_on_sale, timezone').eq('club_id', clubId).maybeSingle(),
         supabase.from('season_passes').select('*').eq('club_id', clubId).order('sort_order').order('created_at'),
       ])
       if (s.error || p.error) return setError((s.error ?? p.error)!.message)
       setOnSale(!!s.data?.season_tickets_on_sale)
+      const zone = s.data?.timezone ?? DEFAULT_TZ
+      setTz(zone)
       setRows(
         (p.data ?? []).map((r: any) => ({
           id: r.id,
@@ -1028,6 +1032,7 @@ function SeasonTickets() {
           active: r.active,
           validUntil: r.valid_until ?? '',
           savedUntil: r.valid_until ?? '',
+          saleStarts: r.sale_starts_at ? utcToLocalInput(r.sale_starts_at, zone) : '',
           createdAt: r.created_at,
         })),
       )
@@ -1052,6 +1057,7 @@ function SeasonTickets() {
     const r = rows![i]
     setError(null)
     if (!r.name.trim()) return setError('Give the season ticket a name.')
+    if (r.saleStarts && r.validUntil && r.saleStarts.slice(0, 10) > r.validUntil) return setError('The on-sale date must be on or before the valid-through date.')
     if (r.id && r.validUntil && r.validUntil !== (r.savedUntil ?? '') && !window.confirm(`Existing holders of "${r.name.trim()}" will lose their unused tickets for games after ${r.validUntil}. Save this end date?`)) return
     const row = {
       club_id: clubId,
@@ -1060,6 +1066,7 @@ function SeasonTickets() {
       benefits_html: r.benefits || null,
       active: r.active,
       valid_until: r.validUntil || null,
+      sale_starts_at: r.saleStarts ? localInputToUtc(r.saleStarts, tz) : null,
       sort_order: i,
     }
     const res = r.id
@@ -1111,9 +1118,15 @@ function SeasonTickets() {
                 <Field label="Name"><input className="input" value={r.name} onChange={(e) => patch(i, { name: e.target.value })} /></Field>
                 <Field label="Price ($)"><input className="input" inputMode="decimal" value={r.price} onChange={(e) => patch(i, { price: e.target.value })} /></Field>
               </div>
-              <Field label="Valid through (optional)">
-                <input className="input sm:max-w-[14rem]" type="date" value={r.validUntil} onChange={(e) => patch(i, { validUntil: e.target.value })} />
-              </Field>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field label="On sale from (optional)">
+                  <input className="input" type="datetime-local" value={r.saleStarts} onChange={(e) => patch(i, { saleStarts: e.target.value })} />
+                </Field>
+                <Field label="Valid through (optional)">
+                  <input className="input" type="date" value={r.validUntil} onChange={(e) => patch(i, { validUntil: e.target.value })} />
+                </Field>
+              </div>
+              <p className="-mt-1 text-xs text-slate-500">{r.saleStarts ? `Fans can see it now and buy it from this date and time (${tz.replace(/_/g, ' ')}).` : 'Leave "On sale from" empty to sell it straight away.'}</p>
               <p className="-mt-1 text-xs text-slate-500">
                 {r.validUntil
                   ? 'Valid through the end of this day. After it, this season ticket stops being sold and games after it are not added. When you save, existing holders lose their unused tickets for any games after this date.'
@@ -1135,7 +1148,7 @@ function SeasonTickets() {
 
       <ErrorNote error={error} />
       {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
-      <button className="btn-outline w-full" onClick={() => setRows((l) => [...(l ?? []), { key: `new-${Date.now()}`, name: '', price: '0.00', benefits: '', active: true, validUntil: '' }])}>+ Add season ticket</button>
+      <button className="btn-outline w-full" onClick={() => setRows((l) => [...(l ?? []), { key: `new-${Date.now()}`, name: '', price: '0.00', benefits: '', active: true, validUntil: '', saleStarts: '' }])}>+ Add season ticket</button>
     </div>
   )
 }
