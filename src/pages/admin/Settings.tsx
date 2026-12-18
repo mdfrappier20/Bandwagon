@@ -977,6 +977,29 @@ interface SeasonRow {
   active: boolean
   validUntil: string
   savedUntil?: string
+  createdAt?: string
+}
+
+/** Season ticket options grouped by the year they were added to the year they expire, newest first.
+ *  Groups use saved values, so a row only moves when it is saved. Unsaved rows sit in their own group at the top. */
+function seasonGroups(rows: SeasonRow[]) {
+  const now = new Date().getFullYear()
+  const map = new Map<string, { key: string; label: string; start: number; end: number; items: { r: SeasonRow; i: number }[] }>()
+  rows.forEach((r, i) => {
+    let key: string, label: string, start: number, end: number
+    if (!r.id) {
+      key = 'new'; label = 'New (not saved yet)'; start = Infinity; end = Infinity
+    } else {
+      start = r.createdAt ? new Date(r.createdAt).getFullYear() : now
+      const until = r.savedUntil ? Number(r.savedUntil.slice(0, 4)) : null
+      end = until ?? Infinity
+      key = `${start}-${until ?? 'open'}`
+      label = until === null ? `${start} – no end date` : until === start ? String(start) : `${start} – ${until}`
+    }
+    if (!map.has(key)) map.set(key, { key, label, start, end, items: [] })
+    map.get(key)!.items.push({ r, i })
+  })
+  return [...map.values()].sort((a, b) => b.end - a.end || b.start - a.start)
 }
 
 function SeasonTickets() {
@@ -1005,6 +1028,7 @@ function SeasonTickets() {
           active: r.active,
           validUntil: r.valid_until ?? '',
           savedUntil: r.valid_until ?? '',
+          createdAt: r.created_at,
         })),
       )
     })()
@@ -1042,7 +1066,7 @@ function SeasonTickets() {
       ? await supabase.from('season_passes').update(row).eq('id', r.id).select('id').single()
       : await supabase.from('season_passes').insert(row).select('id').single()
     if (res.error) return setError(res.error.message)
-    patch(i, { id: res.data.id, savedUntil: r.validUntil })
+    patch(i, { id: res.data.id, savedUntil: r.validUntil, createdAt: r.createdAt ?? new Date().toISOString() })
     flash(`${row.name} saved.`)
   }
 
@@ -1074,29 +1098,39 @@ function SeasonTickets() {
 
       {rows.length === 0 && <Empty title="No season tickets yet">Add your first option below, for example "Adult season ticket".</Empty>}
 
-      {rows.map((r, i) => (
-        <div key={r.key} className="card space-y-3">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field label="Name"><input className="input" value={r.name} onChange={(e) => patch(i, { name: e.target.value })} /></Field>
-            <Field label="Price ($)"><input className="input" inputMode="decimal" value={r.price} onChange={(e) => patch(i, { price: e.target.value })} /></Field>
-          </div>
-          <Field label="Valid through (optional)">
-            <input className="input sm:max-w-[14rem]" type="date" value={r.validUntil} onChange={(e) => patch(i, { validUntil: e.target.value })} />
-          </Field>
-          <p className="-mt-1 text-xs text-slate-500">
-            {r.validUntil
-              ? 'Valid through the end of this day. After it, this season ticket stops being sold and games after it are not added. When you save, existing holders lose their unused tickets for any games after this date.'
-              : 'Leave empty if it has no end date. Games you add later are added to season ticket holders automatically.'}
-          </p>
-          <RichEditor label="Benefits" value={r.benefits} onChange={(html) => patch(i, { benefits: html })} />
-          <div className="flex items-center justify-between gap-3">
-            <label className="flex items-center gap-2 text-sm">Show on club page <Toggle label={`${r.name || 'Season ticket'} shown`} checked={r.active} onChange={(v) => patch(i, { active: v })} /></label>
-            <div className="flex items-center gap-2">
-              <button className="min-h-[40px] px-2 text-sm font-semibold text-red-600" onClick={() => remove(i)}>Delete</button>
-              <button className="btn-primary min-h-[40px]" onClick={() => save(i)}>Save</button>
+      {seasonGroups(rows).map((g, gi) => (
+        <details key={g.key} open={gi === 0 || g.key === 'new'} className="group space-y-3">
+          <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between rounded-xl bg-slate-100 px-4 py-2 font-bold [&::-webkit-details-marker]:hidden">
+            <span>{g.label} <span className="font-normal text-slate-500">· {g.items.length} option{g.items.length === 1 ? '' : 's'}</span></span>
+            <span aria-hidden className="text-lg leading-none transition-transform group-open:rotate-180">⌄</span>
+          </summary>
+          <div className="mt-3 space-y-3">
+          {g.items.map(({ r, i }) => (
+            <div key={r.key} className="card space-y-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field label="Name"><input className="input" value={r.name} onChange={(e) => patch(i, { name: e.target.value })} /></Field>
+                <Field label="Price ($)"><input className="input" inputMode="decimal" value={r.price} onChange={(e) => patch(i, { price: e.target.value })} /></Field>
+              </div>
+              <Field label="Valid through (optional)">
+                <input className="input sm:max-w-[14rem]" type="date" value={r.validUntil} onChange={(e) => patch(i, { validUntil: e.target.value })} />
+              </Field>
+              <p className="-mt-1 text-xs text-slate-500">
+                {r.validUntil
+                  ? 'Valid through the end of this day. After it, this season ticket stops being sold and games after it are not added. When you save, existing holders lose their unused tickets for any games after this date.'
+                  : 'Leave empty if it has no end date. Games you add later are added to season ticket holders automatically.'}
+              </p>
+              <RichEditor label="Benefits" value={r.benefits} onChange={(html) => patch(i, { benefits: html })} />
+              <div className="flex items-center justify-between gap-3">
+                <label className="flex items-center gap-2 text-sm">Show on club page <Toggle label={`${r.name || 'Season ticket'} shown`} checked={r.active} onChange={(v) => patch(i, { active: v })} /></label>
+                <div className="flex items-center gap-2">
+                  <button className="min-h-[40px] px-2 text-sm font-semibold text-red-600" onClick={() => remove(i)}>Delete</button>
+                  <button className="btn-primary min-h-[40px]" onClick={() => save(i)}>Save</button>
+                </div>
+              </div>
             </div>
+          ))}
           </div>
-        </div>
+        </details>
       ))}
 
       <ErrorNote error={error} />
