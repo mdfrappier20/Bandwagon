@@ -40,6 +40,23 @@ body {
   .input {
     @apply min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-ink placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30;
   }
+  /* iOS Safari gives date/time inputs a built-in minimum width (wider than a phone) and centres the text.
+     Let them shrink to the field like every other input, keep the height when empty, and left-align. */
+  input.input[type='date'],
+  input.input[type='datetime-local'],
+  input.input[type='time'],
+  input.input[type='month'] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    line-height: 44px;
+  }
+  input.input::-webkit-date-and-time-value {
+    text-align: left;
+    min-height: 1.5em;
+  }
   .label {
     @apply mb-1 block text-sm font-medium text-slate-700;
   }
