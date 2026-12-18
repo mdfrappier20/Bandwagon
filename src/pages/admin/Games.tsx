@@ -104,9 +104,9 @@ export function GamesList() {
       />
       <div className="flex flex-col gap-2 sm:flex-row">
         <input className="input sm:max-w-xs" placeholder="Search games" aria-label="Search games" value={q} onChange={(e) => setQ(e.target.value)} />
-        <div className="flex gap-2">
+        <div className="grid grid-cols-4 gap-1.5 sm:flex sm:gap-2">
           {(['upcoming', 'past', 'all', 'cancelled'] as const).map((k) => (
-            <button key={k} onClick={() => setFilter(k)} className={`${filter === k ? 'btn-primary' : 'btn-outline'} capitalize`}>{k}</button>
+            <button key={k} onClick={() => setFilter(k)} className={`${filter === k ? 'btn-primary' : 'btn-outline'} min-w-0 !px-2 text-sm capitalize sm:!px-4 sm:text-base`}>{k}</button>
           ))}
         </div>
       </div>
