@@ -17,7 +17,7 @@ Deno.serve(async (req) => {
     const { order_id, amount_cents, refund_key, membership_ended, tickets_cancelled } = await req.json()
     const { data: order } = await admin
       .from('orders')
-      .select('order_number, buyer_email, currency, order_type, total_cents, refunded_cents, games(title), order_items(description), clubs(name, primary_color, club_settings(contact_email))')
+      .select('order_number, buyer_email, currency, order_type, total_cents, refunded_cents, games!orders_game_id_fkey(title), order_items(description), clubs(name, primary_color, club_settings(contact_email))')
       .eq('id', order_id)
       .maybeSingle()
     if (!order?.buyer_email) return new Response('No email address on this order', { status: 200 })

@@ -22,7 +22,7 @@ Deno.serve(async (req) => {
     orderId = (await req.json()).order_id
     const { data: order } = await admin
       .from('orders')
-      .select('id, order_number, buyer_email, total_cents, booking_fee_cents, confirmation_email_sent_at, games(title, starts_at, venue), clubs(name, slug, primary_color, club_settings(timezone, contact_email)), order_items(item_type, description), tickets(id, qr_token, holder_name, status, ticket_products(name))')
+      .select('id, order_number, buyer_email, total_cents, booking_fee_cents, confirmation_email_sent_at, games!orders_game_id_fkey(title, starts_at, venue), clubs(name, slug, primary_color, club_settings(timezone, contact_email)), order_items(item_type, description), tickets(id, qr_token, holder_name, status, ticket_products(name))')
       .eq('id', orderId)
       .maybeSingle()
     if (!order?.buyer_email) return new Response('No email address on this order', { status: 200 })

@@ -33,7 +33,7 @@ export function OrdersList() {
     const [orders, settings, names] = await Promise.all([
       supabase
         .from('orders')
-        .select('id, order_number, buyer_email, created_at, status, order_type, total_cents, refunded_cents, games(title), order_items(description, quantity)')
+        .select('id, order_number, buyer_email, created_at, status, order_type, total_cents, refunded_cents, games!orders_game_id_fkey(title), order_items(description, quantity)')
         .eq('club_id', clubId)
         .order('created_at', { ascending: false })
         .limit(500),
@@ -65,7 +65,7 @@ export function OrdersList() {
       for (let from = 0; ; from += 1000) {
         let query = supabase
           .from('orders')
-          .select('order_number, created_at, status, order_type, buyer_email, currency, subtotal_cents, booking_fee_cents, platform_fee_cents, total_cents, refunded_cents, comp_reason, payment_note, games(title), order_items(item_type, description, quantity, unit_price_cents)')
+          .select('order_number, created_at, status, order_type, buyer_email, currency, subtotal_cents, booking_fee_cents, platform_fee_cents, total_cents, refunded_cents, comp_reason, payment_note, games!orders_game_id_fkey(title), order_items(item_type, description, quantity, unit_price_cents)')
           .eq('club_id', clubId)
         if (ids) query = query.in('id', ids)
         const { data, error } = await query.order('created_at', { ascending: false }).range(from, from + 999)
@@ -251,7 +251,7 @@ export function OrderDetail() {
 
   const d = useAsync(async () => {
     const [o, t, r] = await Promise.all([
-      supabase.from('orders').select('*, games(title, starts_at), order_items(*)').eq('id', id).maybeSingle(),
+      supabase.from('orders').select('*, games!orders_game_id_fkey(title, starts_at), order_items(*)').eq('id', id).maybeSingle(),
       supabase.from('tickets').select('id, qr_token, status, holder_name, holder_email, ticket_products(name), games(title)').eq('order_id', id).order('created_at'),
       supabase.from('refunds').select('*').eq('order_id', id).order('created_at'),
     ])

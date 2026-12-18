@@ -205,7 +205,7 @@ function CustomerDetail({ clubId, tz, c, onClose, onTags }: { clubId: string; tz
     const [o, m] = await Promise.all([
       supabase
         .from('orders')
-        .select('id, order_number, buyer_email, created_at, status, order_type, total_cents, refunded_cents, games(title), order_items(description, quantity)')
+        .select('id, order_number, buyer_email, created_at, status, order_type, total_cents, refunded_cents, games!orders_game_id_fkey(title), order_items(description, quantity)')
         .eq('club_id', clubId)
         .ilike('buyer_email', pattern)
         .order('created_at', { ascending: false })
