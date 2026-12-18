@@ -87,9 +87,9 @@ export default function Customers() {
         )}
       </div>
       <div className="grid grid-cols-3 gap-3">
-        <Stat label="Customers" value={String(customers.length)} />
-        <Stat label="Have bought" value={String(buyers)} />
-        <Stat label="Total spent" value={formatMoney(spend)} sub="after refunds" />
+        <Stat label="People" value={String(customers.length)} />
+        <Stat label="Buyers" value={String(buyers)} />
+        <Stat label="Spent" value={formatMoney(spend)} sub="after refunds" />
       </div>
       {msg && <p className="rounded-lg bg-slate-100 p-3 text-sm" role="status">{msg}</p>}
       <TagModal open={tagEmails !== null} onClose={() => setTagEmails(null)} clubId={clubId} emails={tagEmails ?? []} map={tagMap} onDone={(m) => { setMsg(m); d.reload() }} />
@@ -127,7 +127,26 @@ export default function Customers() {
               <button className="btn-outline" onClick={() => { setMsg(null); setTagEmails(picked.map((c) => c.email)) }}>Tags</button>
             </SelectionBar>
           )}
-          <div className="card overflow-x-auto p-0">
+          <div className="card p-0 sm:hidden">
+            <label className="flex items-center gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <input type="checkbox" aria-label="Select all customers" checked={allOn} onChange={toggleAll} /> Select all
+            </label>
+            <ul className="divide-y divide-slate-100">
+              {rows.slice(0, 500).map((c) => (
+                <li key={key(c)} className="flex items-start gap-3 px-3 py-3" onClick={() => { setMsg(null); setDetail(c) }}>
+                  <input type="checkbox" className="mt-1" aria-label={`Select ${c.full_name || c.email}`} checked={sel.has(key(c))} onClick={(e) => e.stopPropagation()} onChange={() => toggle(key(c))} />
+                  <div className="min-w-0 flex-1">
+                    <p className="flex items-center gap-2"><span className="truncate font-semibold">{c.full_name || c.email}</span>{c.is_member && <span className="shrink-0 rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-800">Member</span>}</p>
+                    {c.full_name && <p className="truncate text-xs text-slate-500">{c.email}</p>}
+                    <p className="mt-0.5 text-xs text-slate-600">{c.orders_count} order{c.orders_count === 1 ? '' : 's'} · {formatMoney(c.net_spend_cents)}{c.last_order_at ? ` · last ${fmtDate(c.last_order_at, tz)}` : ''}</p>
+                    <TagChips tags={c.tags} className="mt-1" />
+                  </div>
+                </li>
+              ))}
+              {rows.length === 0 && <li className="px-3 py-4 text-sm text-slate-500">No customers match that.</li>}
+            </ul>
+          </div>
+          <div className="card hidden overflow-x-auto p-0 sm:block">
             <table className="w-full min-w-[48rem] text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                 <tr>

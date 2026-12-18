@@ -101,9 +101,9 @@ export function Modal({ open, onClose, children, title, wide }: { open: boolean;
 
 export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: string }) {
   return (
-    <div className="card">
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs">{label}</p>
-      <p className="mt-1 text-2xl font-extrabold">{value}</p>
+    <div className="card min-w-0">
+      <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs">{label}</p>
+      <p className="mt-1 truncate text-xl font-extrabold sm:text-2xl">{value}</p>
       {sub && <p className="text-xs text-slate-500">{sub}</p>}
     </div>
   )
