@@ -975,6 +975,8 @@ interface SeasonRow {
   price: string
   benefits: string
   active: boolean
+  validUntil: string
+  savedUntil?: string
 }
 
 function SeasonTickets() {
@@ -1001,6 +1003,8 @@ function SeasonTickets() {
           price: centsToDollars(r.price_cents),
           benefits: r.benefits_html ?? '',
           active: r.active,
+          validUntil: r.valid_until ?? '',
+          savedUntil: r.valid_until ?? '',
         })),
       )
     })()
@@ -1024,19 +1028,21 @@ function SeasonTickets() {
     const r = rows![i]
     setError(null)
     if (!r.name.trim()) return setError('Give the season ticket a name.')
+    if (r.id && r.validUntil && r.validUntil !== (r.savedUntil ?? '') && !window.confirm(`Existing holders of "${r.name.trim()}" will lose their unused tickets for games after ${r.validUntil}. Save this end date?`)) return
     const row = {
       club_id: clubId,
       name: r.name.trim(),
       price_cents: dollarsToCents(r.price),
       benefits_html: r.benefits || null,
       active: r.active,
+      valid_until: r.validUntil || null,
       sort_order: i,
     }
     const res = r.id
       ? await supabase.from('season_passes').update(row).eq('id', r.id).select('id').single()
       : await supabase.from('season_passes').insert(row).select('id').single()
     if (res.error) return setError(res.error.message)
-    patch(i, { id: res.data.id })
+    patch(i, { id: res.data.id, savedUntil: r.validUntil })
     flash(`${row.name} saved.`)
   }
 
@@ -1074,6 +1080,14 @@ function SeasonTickets() {
             <Field label="Name"><input className="input" value={r.name} onChange={(e) => patch(i, { name: e.target.value })} /></Field>
             <Field label="Price ($)"><input className="input" inputMode="decimal" value={r.price} onChange={(e) => patch(i, { price: e.target.value })} /></Field>
           </div>
+          <Field label="Valid through (optional)">
+            <input className="input sm:max-w-[14rem]" type="date" value={r.validUntil} onChange={(e) => patch(i, { validUntil: e.target.value })} />
+          </Field>
+          <p className="-mt-1 text-xs text-slate-500">
+            {r.validUntil
+              ? 'Valid through the end of this day. After it, this season ticket stops being sold and games after it are not added. When you save, existing holders lose their unused tickets for any games after this date.'
+              : 'Leave empty if it has no end date. Games you add later are added to season ticket holders automatically.'}
+          </p>
           <RichEditor label="Benefits" value={r.benefits} onChange={(html) => patch(i, { benefits: html })} />
           <div className="flex items-center justify-between gap-3">
             <label className="flex items-center gap-2 text-sm">Show on club page <Toggle label={`${r.name || 'Season ticket'} shown`} checked={r.active} onChange={(v) => patch(i, { active: v })} /></label>
@@ -1087,7 +1101,7 @@ function SeasonTickets() {
 
       <ErrorNote error={error} />
       {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
-      <button className="btn-outline w-full" onClick={() => setRows((l) => [...(l ?? []), { key: `new-${Date.now()}`, name: '', price: '0.00', benefits: '', active: true }])}>+ Add season ticket</button>
+      <button className="btn-outline w-full" onClick={() => setRows((l) => [...(l ?? []), { key: `new-${Date.now()}`, name: '', price: '0.00', benefits: '', active: true, validUntil: '' }])}>+ Add season ticket</button>
     </div>
   )
 }

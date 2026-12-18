@@ -51,7 +51,7 @@ export default function ClubPage() {
         .gte('starts_at', new Date(Date.now() - 6 * 3600 * 1000).toISOString())
         .order('starts_at'),
       user ? supabase.from('club_follows').select('club_id').eq('club_id', c.id).eq('user_id', user.id).maybeSingle() : Promise.resolve({ data: null }),
-      supabase.from('season_passes').select('id, name, price_cents, benefits_html').eq('club_id', c.id).eq('active', true).order('sort_order').order('created_at'),
+      supabase.from('season_passes').select('id, name, price_cents, benefits_html, valid_until').eq('club_id', c.id).eq('active', true).order('sort_order').order('created_at'),
       supabase.from('club_venues').select('id, name, address, facilities, rules_html').eq('club_id', c.id).order('sort_order').order('created_at'),
       supabase.from('club_sponsors').select('id, name, logo_path, website_url').eq('club_id', c.id).order('sort_order').order('created_at'),
       supabase.from('membership_plans').select('id, name, price_cents, benefits_html, ticket_discount_percent, included_season_tickets').eq('club_id', c.id).eq('active', true).order('sort_order').order('created_at'),
@@ -100,8 +100,11 @@ export default function ClubPage() {
   const website = safeWebsite(effectiveWebsite(settings?.website_url, teams as any, team?.id ?? null))
   // Season tickets and memberships are club-wide, so their "visit our website" fallback is the club-level site.
   const clubWebsite = safeWebsite(effectiveWebsite(settings?.website_url, teams as any, null))
+  // A season ticket that has passed its valid-through date is no longer shown (the date is in club time).
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: tz })
+  const livePasses = passes.filter((p: any) => !p.valid_until || p.valid_until >= today)
   const tabs: [string, string][] = [['tickets', 'Games']]
-  if (passes.length > 0) tabs.push(['season', 'Season Tickets'])
+  if (livePasses.length > 0) tabs.push(['season', 'Season Tickets'])
   if (plans.length > 0) tabs.push(['memberships', 'Memberships'])
   if (events.length > 0) tabs.push(['events', 'Events'])
   if (venues.length > 0) tabs.push(['venue', 'Venue'])
@@ -213,7 +216,7 @@ export default function ClubPage() {
       {tab === 'links' && <LinksTab links={extraLinks} />}
       {tab === 'donate' && <DonateTab clubId={c.id} clubName={c.name} clubSlug={c.slug} settings={settings} />}
       {tab === 'venue' && <VenueTab venues={venues} />}
-      {tab === 'season' && <SeasonTab clubId={c.id} clubName={c.name} clubSlug={c.slug} onSale={!!settings?.season_tickets_on_sale} passes={passes} contactEmail={settings?.contact_email} website={clubWebsite} />}
+      {tab === 'season' && <SeasonTab clubId={c.id} clubName={c.name} clubSlug={c.slug} onSale={!!settings?.season_tickets_on_sale} passes={livePasses} contactEmail={settings?.contact_email} website={clubWebsite} />}
       {tab === 'watch' && <WatchTab clubId={c.id} channelId={settings?.youtube_channel_id} youtubeUrl={links.youtube} />}
       {tab === 'tickets' && (
       <div className="page space-y-6">
@@ -600,6 +603,7 @@ function SeasonTab({ clubId, clubName, clubSlug, onSale, passes, contactEmail, w
             <div>
               <h3 className="text-lg font-extrabold">{p.name}</h3>
               <p className="text-2xl font-extrabold text-brand">{formatMoney(p.price_cents)}</p>
+              {p.valid_until && <p className="mt-1 text-sm font-semibold text-slate-600">Valid through {new Date(`${p.valid_until}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}</p>}
             </div>
             <button className="btn-primary w-full" onClick={() => pick(p.id)} disabled={busy !== null}>
               {busy === p.id ? 'Opening checkout…' : 'Buy season ticket'}
