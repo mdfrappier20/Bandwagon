@@ -9,7 +9,7 @@ import { csvMoney, csvStamp, downloadCsv } from '../../lib/csv'
 import { useTagMap, tagCounts } from '../../lib/customerTags'
 import { TagChips, TagModal } from '../../components/CustomerTags'
 
-const TYPE_LABEL: Record<string, string> = { online: 'Online', box_office: 'Box office', comp: 'Complimentary' }
+export const TYPE_LABEL: Record<string, string> = { online: 'Online', box_office: 'Box office', comp: 'Complimentary' }
 export const COMP_REASONS = ['Away', 'Competition', 'Director', 'League', 'Media', 'Player', 'Scout', 'Sponsor', 'Staff', 'Other']
 
 export function OrdersList() {

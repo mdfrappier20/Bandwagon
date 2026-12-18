@@ -1,11 +1,13 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
 import { fmtDate, formatMoney, DEFAULT_TZ } from '../../lib/format'
 import { csvMoney, csvStamp, downloadCsv } from '../../lib/csv'
 import { tagCounts } from '../../lib/customerTags'
 import { TagChips, TagModal } from '../../components/CustomerTags'
-import { Empty, ErrorNote, SelectionBar, Spinner, Stat, useAsync } from '../../components/ui'
+import { Empty, ErrorNote, Modal, SelectionBar, Spinner, Stat, useAsync } from '../../components/ui'
+import { TYPE_LABEL } from './Orders'
 
 type Customer = {
   email: string
@@ -29,6 +31,7 @@ export default function Customers() {
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [tagEmails, setTagEmails] = useState<string[] | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
+  const [detail, setDetail] = useState<Customer | null>(null)
 
   const d = useAsync(async () => {
     const all: Customer[] = []
@@ -90,6 +93,15 @@ export default function Customers() {
       </div>
       {msg && <p className="rounded-lg bg-slate-100 p-3 text-sm" role="status">{msg}</p>}
       <TagModal open={tagEmails !== null} onClose={() => setTagEmails(null)} clubId={clubId} emails={tagEmails ?? []} map={tagMap} onDone={(m) => { setMsg(m); d.reload() }} />
+      {detail && (
+        <CustomerDetail
+          clubId={clubId}
+          tz={tz}
+          c={customers.find((x) => key(x) === key(detail)) ?? detail}
+          onClose={() => setDetail(null)}
+          onTags={() => { const e = detail.email; setDetail(null); setMsg(null); setTagEmails([e]) }}
+        />
+      )}
       {customers.length === 0 ? (
         <Empty title="No customers yet">People who buy tickets, join a membership or donate appear here.</Empty>
       ) : (
@@ -129,7 +141,7 @@ export default function Customers() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {rows.slice(0, 500).map((c) => (
-                  <tr key={key(c)} className="cursor-pointer hover:bg-slate-50" onClick={() => { setMsg(null); setTagEmails([c.email]) }}>
+                  <tr key={key(c)} className="cursor-pointer hover:bg-slate-50" onClick={() => { setMsg(null); setDetail(c) }}>
                     <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${c.full_name || c.email}`} checked={sel.has(key(c))} onChange={() => toggle(key(c))} /></td>
                     <td className="max-w-[16rem] px-3 py-2">
                       <span className="block truncate font-medium">{c.full_name || c.email}{c.is_member && <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-800">Member</span>}</span>
@@ -149,5 +161,118 @@ export default function Customers() {
         </>
       )}
     </div>
+  )
+}
+
+const ORDER_STATUS: Record<string, [string, string]> = {
+  paid: ['Paid', 'bg-green-100 text-green-800'],
+  refunded: ['Refunded', 'bg-red-100 text-red-700'],
+  partially_refunded: ['Part refunded', 'bg-amber-100 text-amber-800'],
+  cancelled: ['Cancelled', 'bg-slate-200 text-slate-700'],
+  pending: ['Pending', 'bg-slate-100 text-slate-600'],
+}
+const MEMBER_STATUS: Record<string, [string, string]> = {
+  active: ['Active', 'bg-green-100 text-green-800'],
+  past_due: ['Payment due', 'bg-amber-100 text-amber-800'],
+  cancelled: ['Cancelled', 'bg-slate-100 text-slate-600'],
+  expired: ['Expired', 'bg-slate-100 text-slate-600'],
+}
+
+function CustomerDetail({ clubId, tz, c, onClose, onTags }: { clubId: string; tz: string; c: Customer; onClose: () => void; onTags: () => void }) {
+  const email = c.email.toLowerCase()
+  const d = useAsync(async () => {
+    // _ and % are wildcards in ilike, so escape them and then keep only exact matches.
+    const pattern = email.replace(/[\\%_]/g, (m) => `\\${m}`)
+    const [o, m] = await Promise.all([
+      supabase
+        .from('orders')
+        .select('id, order_number, buyer_email, created_at, status, order_type, total_cents, refunded_cents, games(title), order_items(description, quantity)')
+        .eq('club_id', clubId)
+        .ilike('buyer_email', pattern)
+        .order('created_at', { ascending: false })
+        .limit(500),
+      supabase.rpc('list_club_memberships', { p_club: clubId }),
+    ])
+    if (o.error) throw o.error
+    if (m.error) throw m.error
+    return {
+      orders: ((o.data ?? []) as any[]).filter((x) => String(x.buyer_email ?? '').toLowerCase() === email),
+      members: ((m.data ?? []) as any[]).filter((x) => String(x.email ?? '').toLowerCase() === email),
+    }
+  }, [clubId, email])
+
+  return (
+    <Modal open onClose={onClose} title={c.full_name || c.email}>
+      <div className="space-y-4 text-sm">
+        <div className="space-y-1">
+          {c.full_name && <p className="text-slate-500">{c.email}</p>}
+          {c.phone && <p className="text-slate-500">{c.phone}</p>}
+          <p className="text-slate-600">
+            {c.orders_count} order{c.orders_count === 1 ? '' : 's'} · {formatMoney(c.net_spend_cents)} spent
+            {c.first_seen_at ? ` · customer since ${fmtDate(c.first_seen_at, tz)}` : ''}
+          </p>
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <TagChips tags={c.tags} />
+            <button className="font-semibold text-brand underline" onClick={onTags}>{c.tags.length ? 'Edit tags' : 'Add tags'}</button>
+          </div>
+        </div>
+        {d.loading && <Spinner />}
+        <ErrorNote error={d.error} />
+        {d.data && (
+          <>
+            <div>
+              <h3 className="mb-1 font-bold">Memberships</h3>
+              {d.data.members.length === 0 ? (
+                <p className="text-slate-500">No memberships.</p>
+              ) : (
+                <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                  {d.data.members.map((m: any) => {
+                    const [label, cls] = MEMBER_STATUS[m.status] ?? [m.status, 'bg-slate-100 text-slate-600']
+                    return (
+                      <li key={m.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                        <span className="min-w-0">
+                          <span className="block truncate font-semibold">{m.plan_name}</span>
+                          <span className="block text-xs text-slate-500">Joined {fmtDate(m.started_at, tz)}{m.ends_at ? ` · ${m.status === 'active' ? (m.cancel_at_period_end ? 'Ends' : 'Renews') : 'Ended'} ${fmtDate(m.ends_at, tz)}` : ''}</span>
+                        </span>
+                        <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${cls}`}>{label}</span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+            <div>
+              <h3 className="mb-1 font-bold">Purchases</h3>
+              {d.data.orders.length === 0 ? (
+                <p className="text-slate-500">No orders.</p>
+              ) : (
+                <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
+                  {d.data.orders.map((o: any) => {
+                    const [label, cls] = ORDER_STATUS[o.status] ?? [String(o.status).replace('_', ' '), 'bg-slate-100 text-slate-600']
+                    const items = (o.order_items ?? []).map((i: any) => `${i.quantity}× ${i.description}`).join(', ')
+                    return (
+                      <li key={o.id}>
+                        <Link to={`/admin/orders/${o.id}`} className="flex items-start justify-between gap-3 px-3 py-2 hover:bg-slate-50">
+                          <span className="min-w-0">
+                            <span className="block font-semibold">#{o.order_number} <span className="font-normal text-slate-500">· {fmtDate(o.created_at, tz)} · {TYPE_LABEL[o.order_type] ?? o.order_type}</span></span>
+                            <span className="block truncate text-xs text-slate-600">{[o.games?.title, items].filter(Boolean).join(' — ')}</span>
+                          </span>
+                          <span className="shrink-0 text-right">
+                            <span className="block font-bold">{formatMoney(o.total_cents)}</span>
+                            {o.refunded_cents > 0 && <span className="block text-xs font-semibold text-red-600">−{formatMoney(o.refunded_cents)}</span>}
+                            <span className={`mt-0.5 inline-block rounded-full px-2 py-0.5 text-xs font-bold ${cls}`}>{label}</span>
+                          </span>
+                        </Link>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+          </>
+        )}
+        <button className="btn-outline w-full" onClick={onClose}>Close</button>
+      </div>
+    </Modal>
   )
 }
